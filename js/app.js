@@ -1,13 +1,13 @@
 // Starts the site: header, footer, page routing and the once-a-minute check for changes.
 import { html, put, $, toast, on, store, link } from './lib.js';
-import { ready, S, sb, loadMe, loadEvent, loadProblems, track, isAdmin, isStaff, signOut, rpc } from './api.js';
+import { ready, S, sb, loadMe, loadEvent, loadProblems, track, isAdmin, isStaff, signOut, rpc, myPendingInvites } from './api.js';
 
 if (window.top !== window.self) { document.documentElement.textContent = ''; throw new Error('HackRush cannot be shown inside another site.'); }
 
 const pages = [
   [/^\/?$/, () => import('./pages/home.js')],
   [/^\/problems$/, () => import('./pages/problems.js'), 'list'],
-  [/^\/p\/([a-z0-9-]+)(?:\/(statement|submission|grievances|leaderboard))?$/, () => import('./pages/problems.js'), 'one'],
+  [/^\/p\/([a-z0-9-]+)(?:\/(statement|submission|team|grievances|leaderboard))?$/, () => import('./pages/problems.js'), 'one'],
   [/^\/leaderboards$/, () => import('./pages/info.js'), 'leaderboards'],
   [/^\/team$/, () => import('./pages/info.js'), 'people'],
   [/^\/faq$/, () => import('./pages/info.js'), 'faq'],
@@ -53,12 +53,13 @@ export async function render({ quiet } = {}) {
 
 function chrome() {
   const here = path(), at = p => here === p || (p !== '/' && here.startsWith(p + '/')) || (p === '/problems' && here.startsWith('/p/'));
-  const item = (p, t) => html`<a href="#${p}" ${at(p) ? html`aria-current="page"` : ''}>${t}</a>`;
+  const item = (p, t, n = 0) => html`<a href="#${p}" ${at(p) ? html`aria-current="page"` : ''}>${t}${n ? html` <span class="badge" aria-label="${n} pending">${n}</span>` : ''}</a>`;
+  const inv = S.me?.role === 'student' ? myPendingInvites().length : 0;
   put($('#top'), html`<div class="bar">
     <a class="brand" href="#/" aria-label="HackRush home"><img src="assets/hackrush-on-dark.svg" alt="HackRush" width="149" height="30"></a>
     <button class="burger" aria-expanded="false" aria-controls="nav">Menu</button>
     <nav id="nav">${item('/problems', 'Problem statements')}${item('/leaderboards', 'Leaderboards')}${item('/team', 'Team')}${item('/faq', 'FAQ')}${item('/break-room', 'Break room')}
-      <span class="who">${S.me ? html`${isAdmin() ? item('/admin', 'Admin') : ''}${isStaff() ? item('/desk', 'My desk') : item('/me', 'Dashboard')}${item('/account', S.me.username || 'Account')}<button class="ghost" data-signout>Sign out</button>` : html`<a class="signin" href="#/signin">Sign in</a>`}</span>
+      <span class="who">${S.me ? html`${isAdmin() ? item('/admin', 'Admin') : ''}${isStaff() ? item('/desk', 'My desk') : item('/me', 'Dashboard', inv)}${item('/account', S.me.username || 'Account')}<button class="ghost" data-signout>Sign out</button>` : html`<a class="signin" href="#/signin">Sign in</a>`}</span>
     </nav></div>
     ${S.me?.starter_password && html`<p class="warnbar">You are still using the starting password, which is easy to guess. Marks and accounts depend on it. <a href="#/account">Change it now</a></p>`}`);
 }
@@ -82,8 +83,11 @@ async function pulse() {
     const now = await rpc('pulse'), last = seen; seen = now;
     if (!last) return;
     const work = last.mine !== now.mine && now.mine;
-    if (last.updates === now.updates && last.problems === now.problems && !work) return;
+    const newInv = (now.invites ?? 0) > (last.invites ?? 0);
+    if (last.updates === now.updates && last.problems === now.problems && !work && !newInv && (now.invites ?? 0) === (last.invites ?? 0)) return;
     if (last.problems !== now.problems) await loadProblems();
+    if (newInv) { await loadMe().catch(() => {}); chrome(); toast('You have a new team invite. Check your dashboard.'); }
+    else if ((now.invites ?? 0) !== (last.invites ?? 0)) { await loadMe().catch(() => {}); chrome(); }
     if (work) toast('Your team\'s submission has changed. Check your dashboard.');
     else if (last.updates !== now.updates) toast('There is a new update.');
     window.dispatchEvent(new Event('hr:changed'));

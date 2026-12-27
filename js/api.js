@@ -9,6 +9,22 @@ export const S = { me: null, event: {}, problems: [], offline: false };   // sha
 export const isAdmin = () => S.me?.role === 'admin';
 export const isStaff = () => S.me?.role === 'admin' || S.me?.role === 'stakeholder';
 export const runs = id => isAdmin() || (S.me?.role === 'stakeholder' && S.me.runs.includes(id));
+export const maxMembers = p => Math.max(1, Number(p?.max_members ?? S.event.team_max ?? 4));
+export const needsTeamName = p => maxMembers(p) > 2;
+export const myPendingInvites = () => S.me?.invites ?? [];
+export const myTeamFor = problemId => {
+  if (!S.me) return null;
+  const ps = S.me.ps_teams?.find(t => t.problem_id === problemId);
+  if (ps) return ps;
+  // Backwards-compatibility before the per-PS teams SQL migration is applied.
+  const leg = S.me.team;
+  if (leg?.problems?.some(x => x.problem_id === problemId)) {
+    const pick = leg.problems.find(x => x.problem_id === problemId);
+    return { problem_id: problemId, team_id: leg.id, team_name: leg.name, leader_id: leg.leader_id, extra_until: pick?.extra_until ?? null, members: leg.members ?? [], pending_outgoing: [], legacy: true };
+  }
+  return null;
+};
+export const canSeeLeaderboard = p => Boolean(runs(p.id) || (p.leaderboard_on && (p.leaderboard_public || S.me)));
 
 const wait = ms => new Promise(r => setTimeout(r, ms + Math.random() * ms));
 const unwrap = ({ data, error, status }) => {
@@ -104,3 +120,35 @@ setUploader(async file => {
   if (error) throw new Error('The image did not upload. ' + error.message);
   return sb.storage.from('media').getPublicUrl(path).data.publicUrl;
 });
+
+const IMG_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+// Uploads a problem statement image to Supabase Storage (never to GitHub).
+// Prefers the private "statement-media" bucket (gated by is_released RLS via sb-img:// signed URLs)
+// and falls back to the existing "media" bucket if "statement-media" has not been created yet.
+export async function uploadStatementImage(file, problemId) {
+  const ext = IMG_TYPES[file.type];
+  if (!ext) throw new Error('Pick a PNG, JPEG, WebP or GIF image.');
+  if (file.size > 3145728) throw new Error('Pick an image under 3 MB.');
+  if (!file.size) throw new Error('That image file is empty.');
+  const path = `${problemId}/${uuid()}.${ext}`;
+  const priv = await sb.storage.from('statement-media').upload(path, file, { contentType: file.type });
+  if (!priv.error) return `sb-img://${path}`;
+  if (/not found|bucket/i.test(priv.error.message || '')) {
+    const pubUp = await sb.storage.from('media').upload(`statements/${path}`, file, { contentType: file.type });
+    if (pubUp.error) throw new Error('The image did not upload. ' + pubUp.error.message);
+    return sb.storage.from('media').getPublicUrl(`statements/${path}`).data.publicUrl;
+  }
+  throw new Error('The image did not upload. ' + priv.error.message);
+}
+
+// Replaces sb-img://<path> references with short-lived signed URLs from "statement-media".
+export async function resolveStatementImages(markdown) {
+  const text = markdown || '';
+  const re = /sb-img:\/\/([a-zA-Z0-9._/-]+)/g;
+  const paths = [...new Set([...text.matchAll(re)].map(m => m[1]).filter(p => !p.includes('..')))];
+  if (!paths.length || !ready) return text;
+  const { data, error } = await sb.storage.from('statement-media').createSignedUrls(paths, 3600);
+  if (error || !data) return text;
+  const map = new Map(data.filter(x => x.signedUrl && !x.error).map(x => [x.path, x.signedUrl]));
+  return text.replace(re, (full, p) => map.get(p) || full);
+}

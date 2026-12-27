@@ -1,11 +1,12 @@
 import { html, $, on, md, link } from '../lib.js';
-import { S, list, loadProblems, rpc, isAdmin, ready } from '../api.js';
+import { S, list, loadProblems, rpc, isAdmin, ready, canSeeLeaderboard } from '../api.js';
 import { boardTable, grievanceBox } from '../parts.js';
 
 export async function leaderboards() {
   await loadProblems();
-  const live = ready ? S.problems.filter(p => p.leaderboard_on) : [], boards = await Promise.all(live.map(p => rpc('leaderboard', { p_problem: p.id }, true).catch(() => ({ rows: [], out_of: 0 }))));
-  return { title: 'Leaderboards', view: html`<div class="wrap"><h1>Leaderboards</h1>${live.length ? html`<p>Top ten for each problem statement that has its board turned on.</p><div class="boards">${live.map((p, i) => html`<section><h2><a href="#/p/${p.slug}/leaderboard">${p.title}</a></h2>${boardTable(boards[i], 10)}</section>`)}</div>`
+  const live = ready ? S.problems.filter(p => p.leaderboard_on) : [];
+  const boards = await Promise.all(live.map(p => canSeeLeaderboard(p) ? rpc('leaderboard', { p_problem: p.id }, true).catch(() => ({ rows: [], out_of: 0 })) : null));
+  return { title: 'Leaderboards', view: html`<div class="wrap"><h1>Leaderboards</h1>${live.length ? html`<p>Top ten for each problem statement that has its board turned on.</p><div class="boards">${live.map((p, i) => html`<section><h2><a href="#/p/${p.slug}/leaderboard">${p.title}</a></h2>${boards[i] ? boardTable(boards[i], 10, p.leaderboard_show_members) : html`<p class="quiet"><a href="#/signin">Sign in</a> to view rankings for this problem statement.</p>`}</section>`)}</div>`
     : html`<div class="blank"><h2>No boards are live</h2><p>Each problem statement has its own. It shows up here when the stakeholder or an admin turns it on.</p></div>`}</div>` };
 }
 

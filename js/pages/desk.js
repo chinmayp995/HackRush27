@@ -1,6 +1,6 @@
 // The stakeholder's desk: everything about one problem statement. Admins get the same desk for all of them.
 import { html, $, $$, put, on, md, maths, link, when, ago, toast, field, values, ask, csv, toInput, plural } from '../lib.js';
-import { S, rpc, rows, from, loadProblems, runs, isAdmin, openFile } from '../api.js';
+import { S, rpc, rows, from, loadProblems, runs, isAdmin, openFile, uploadStatementImage, resolveStatementImages } from '../api.js';
 import { tabs, chip, statusChip, submission, grievanceBox, boardTable } from '../parts.js';
 import { render } from '../app.js';
 
@@ -28,11 +28,12 @@ export async function one(slug, tab = 'switches') {
 
 // ── Switches ──
 export const SWITCHES = [['is_released', 'Statement is public', 'Students can read the full statement.'], ['registrations_open', 'Teams can pick this', 'Teams can register for, or withdraw from, this statement.'], ['midcheck_open', 'Mid-check form is open', 'Registered teams see the mid-check form right away.'],
-  ['final_open', 'Final form is open', 'Registered teams see the final form, filled in from their mid-check.'], ['final_needs_midcheck', 'Final needs an approved mid-check', 'Turn off to let every team submit a final.'], ['criteria_visible', 'Show marking criteria', 'Students see the criteria and the maximum marks.'], ['leaderboard_on', 'Live leaderboard', 'Students see ranks and totals, updated as you mark.'], ['marks_locked', 'Lock marks', 'Nobody can change marks. Only an admin can unlock them.']];
+  ['final_open', 'Final form is open', 'Registered teams see the final form, filled in from their mid-check.'], ['final_needs_midcheck', 'Final needs an approved mid-check', 'Turn off to let every team submit a final.'], ['criteria_visible', 'Show marking criteria', 'Students see the criteria and the maximum marks.'], ['leaderboard_on', 'Live leaderboard', 'Students see ranks and totals, updated as you mark.'],
+  ['leaderboard_show_members', 'Show member names on leaderboard', 'Show each team\'s members alongside the team name.'], ['leaderboard_public', 'Public leaderboard (no sign-in)', 'Let anyone view the live leaderboard without signing in. Only an admin can change this.'], ['marks_locked', 'Lock marks', 'Nobody can change marks. Only an admin can unlock them.']];
 async function switches(p) {
   const F = [['midcheck_deadline', 'Mid-check deadline', 'datetime-local', { hint: 'Leave empty for none. The form closes by itself at this time.' }], ['final_deadline', 'Final deadline', 'datetime-local'], ['midcheck_note', 'Instructions above the mid-check form', 'textarea', { rows: 3, max: 2000 }], ['final_note', 'Instructions above the final form', 'textarea', { rows: 3, max: 2000 }]];
   return {
-    view: html`<div class="two"><section><h2>On and off</h2><p class="quiet">Changes apply to students immediately.</p>${SWITCHES.map(([k, t, d]) => html`<label class="switch"><input type="checkbox" role="switch" data-k="${k}" ${p[k] ? html`checked` : ''} ${k === 'marks_locked' && p[k] && !isAdmin() ? html`disabled` : ''}><span><b>${t}</b><small>${d}</small></span></label>`)}</section>
+    view: html`<div class="two"><section><h2>On and off</h2><p class="quiet">Changes apply to students immediately.</p>${SWITCHES.map(([k, t, d]) => html`<label class="switch"><input type="checkbox" role="switch" data-k="${k}" ${p[k] ? html`checked` : ''} ${(k === 'marks_locked' && p[k] && !isAdmin()) || (k === 'leaderboard_public' && !isAdmin()) ? html`disabled` : ''}><span><b>${t}</b><small>${d}</small></span></label>`)}</section>
       <form class="panel"><h2>Deadlines and instructions</h2>${F.map(f => field(f, p))}<button class="main">Save</button></form></div>`,
     start(root) {
       on(root, 'change', '[data-k]', async i => { try { await rpc('set_switches', { p_problem: p.id, p: { [i.dataset.k]: i.checked } }); p[i.dataset.k] = i.checked; toast(`${SWITCHES.find(s => s[0] === i.dataset.k)[1]}: ${i.checked ? 'on' : 'off'}.`); } catch (e) { i.checked = !i.checked; throw e; } });
@@ -47,12 +48,32 @@ async function statement(p) {
   const F = [['title', 'Title', 'text', { required: 1, max: 160 }], ['tagline', 'One line about it', 'text', { max: 240 }], ['body', 'Statement', 'textarea', { rows: 22, max: 60000, hint: 'Use Markdown: # Heading, **bold**, - list, [text](link), ```code```, and $x^2$ for maths.' }], ['resources', 'Resource links', 'textarea', { rows: 4, hint: 'One per line, like: Dataset | https://example.com/data' }]];
   const res = r => (r || []).map(x => `${x.label} | ${x.url}`).join('\n');
   return {
-    view: html`<div class="editor"><form>${F.map(f => field(f, { title: p.title, tagline: p.tagline, body: c?.body_md, resources: res(c?.resources) }))}<button class="main">${p.is_released ? 'Save and publish' : 'Save draft'}</button></form><div><h2>Preview</h2><article class="prose preview"></article></div></div>
+    view: html`<div class="editor"><form>${field(F[0], { title: p.title })}${field(F[1], { tagline: p.tagline })}
+      <div class="editor-tools row"><label class="plain file-btn">Insert image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-ps-img hidden></label><span class="quiet">Images are uploaded to Supabase Storage, never GitHub. PNG, JPG, WebP or GIF up to 3 MB.</span></div>
+      ${field(F[2], { body: c?.body_md })}${field(F[3], { resources: res(c?.resources) })}<button class="main">${p.is_released ? 'Save and publish' : 'Save draft'}</button></form><div><h2>Preview</h2><article class="prose preview"></article></div></div>
       ${old.length ? html`<details><summary>Earlier versions (${old.length})</summary><ul class="versions">${old.map((v, i) => html`<li>${when(v.saved_at)} <span class="quiet">${v.body_md.length} characters</span> <button class="linkish" data-v="${i}">Load into the editor</button></li>`)}</ul></details>` : ''}`,
     start(root) {
-      const f = $('form', root), prev = $('.preview', root); let t; const draw = () => { put(prev, md(f.body.value)); maths(prev); };
+      const f = $('form', root), prev = $('.preview', root); let t, drawId = 0;
+      const draw = async () => {
+        const mine = ++drawId;
+        const resolved = await resolveStatementImages(f.body.value);
+        if (mine !== drawId) return;
+        put(prev, md(resolved)); maths(prev);
+      };
       draw(); f.body.addEventListener('input', () => { f.dataset.dirty = 1; clearTimeout(t); t = setTimeout(draw, 250); });
       const warn = e => { if (f.dataset.dirty) e.preventDefault(); }; addEventListener('beforeunload', warn);
+      on(root, 'change', '[data-ps-img]', async inp => {
+        const file = inp.files[0]; inp.value = ''; if (!file) return;
+        toast('Uploading image...');
+        const imgUrl = await uploadStatementImage(file, p.id);
+        const alt = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/[\[\]]/g, '').trim() || 'image';
+        const snippet = `\n![${alt}](${imgUrl})\n`;
+        const ta = f.body, start = ta.selectionStart ?? ta.value.length, end = ta.selectionEnd ?? ta.value.length;
+        ta.value = ta.value.slice(0, start) + snippet + ta.value.slice(end);
+        ta.selectionStart = ta.selectionEnd = start + snippet.length;
+        ta.focus(); f.dataset.dirty = 1; draw();
+        toast(imgUrl.startsWith('sb-img://') ? 'Private image inserted. Save to keep it.' : 'Image inserted. Save to keep it.');
+      });
       on(root, 'click', '[data-v]', b => { const v = old[+b.dataset.v]; f.body.value = v.body_md; f.resources.value = res(v.resources); f.dataset.dirty = 1; draw(); toast('Loaded. Save to make it current.'); });
       on(root, 'submit', 'form', async () => {
         const v = values(f, F), resources = v.resources.split('\n').filter(l => l.trim()).map(l => { const i = l.lastIndexOf('|'); return { label: i < 0 ? l.trim() : l.slice(0, i).trim(), url: l.slice(i + 1).trim() }; });

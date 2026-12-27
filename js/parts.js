@@ -55,7 +55,13 @@ export async function grievanceBox(scope, { staff, canRaise }) {
   };
 }
 
-export function boardTable(b, limit = 500) {
+export function boardTable(b, limit = 500, showMembers = false) {
   if (!b.rows.length) return html`<p class="quiet">No marks have been entered yet.</p>`;
-  return html`<table class="board"><thead><tr><th>Rank</th><th>Team</th><th class="num">Marks out of ${b.out_of}</th></tr></thead><tbody>${b.rows.slice(0, limit).map(r => html`<tr class="${r.mine ? 'mine' : ''}"><td>${r.rank}</td><td>${r.team}${r.mine && ' (you)'}<span class="meter" style="--w:${b.out_of ? r.total / b.out_of * 100 : 0}%"></span></td><td class="num">${r.total}</td></tr>`)}</tbody></table>`;
+  const show = Boolean(showMembers || b.show_members);
+  return html`<table class="board"><thead><tr><th>Rank</th><th>Team</th><th class="num">Marks out of ${b.out_of}</th></tr></thead><tbody>${b.rows.slice(0, limit).map(r => html`<tr class="${r.mine ? 'mine' : ''}"><td>${r.rank}</td><td>${r.team}${r.mine && ' (you)'}${show && r.members?.length ? html`<small class="quiet">${r.members.join(', ')}</small>` : ''}<span class="meter" style="--w:${b.out_of ? r.total / b.out_of * 100 : 0}%"></span></td><td class="num">${r.total}</td></tr>`)}</tbody></table>`;
+}
+
+export function inviteInbox(invites, heading = 'Team invites') {
+  if (!invites?.length) return '';
+  return html`<section class="panel invites" aria-label="${heading}"><h2>${heading}</h2><ul class="invite-list">${invites.map(i => html`<li><div><b>${i.team_name}</b> <span class="quiet">for <a href="#/p/${i.problem_slug}">${i.problem_title}</a></span><small>Invited by ${i.from_name || i.from_email} · ${ago(i.created_at)}</small></div><div class="row"><button class="main" data-inv-accept="${i.id}">Accept</button><button class="plain" data-inv-decline="${i.id}">Decline</button></div></li>`)}</ul></section>`;
 }
