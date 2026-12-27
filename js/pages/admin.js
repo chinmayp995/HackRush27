@@ -83,9 +83,9 @@ async function teams() {
 
 // ── Site content ── one small editor for every list on the site
 const LISTS = {
-  people: ['Team page', 'person', p => p.name, [['section', 'Section', 'select', { options: [['organiser', 'Organisers'], ['member', 'Team members'], ['stakeholder', 'Stakeholders']] }], ['name', 'Name', 'text', { required: 1, max: 100 }], ['title', 'Role', 'text', { max: 120 }], ['photo_url', 'Photo', 'image'], ['email', 'Email', 'email', { max: 120 }], ['phone', 'Phone', 'tel', { max: 30, hint: 'Anyone on the internet can see this.' }], ['link', 'Profile link', 'url'], ['position', 'Order', 'number']]],
+  people: ['Team page', 'person', p => p.name, [['section', 'Section', 'select', { options: [['organiser', 'Organisers'], ['member', 'Team members'], ['stakeholder', 'Stakeholders']] }], ['name', 'Name', 'text', { required: 1, max: 100 }], ['title', 'Role', 'text', { max: 120 }], ['photo_url', 'Image location', 'image'], ['phone', 'Phone No', 'tel', { max: 30, hint: 'Anyone on the internet can see this.' }], ['email', 'Email Id', 'email', { max: 120 }], ['link', 'LinkedIn', 'url', { placeholder: 'https://www.linkedin.com/in/...' }], ['position', 'Order', 'number']]],
   schedule: ['Schedule', 'schedule entry', s => `${s.day}: ${s.title}`, [['day', 'Day', 'text', { required: 1, max: 60 }], ['time', 'Time', 'text', { max: 40 }], ['title', 'What happens', 'text', { required: 1, max: 160 }], ['detail', 'Detail', 'text', { max: 400 }], ['position', 'Order', 'number']]],
-  faqs: ['FAQ', 'question', f => f.question, [['question', 'Question', 'text', { required: 1, max: 240 }], ['answer', 'Answer', 'textarea', { required: 1, max: 4000 }], ['position', 'Order', 'number']]],
+  faqs: ['FAQ', 'question', f => f.question, [['question', 'Question', 'text', { required: 1, max: 240 }], ['answer', 'Answer', 'textarea', { required: 1, max: null }], ['position', 'Order', 'number']]],
   memes: ['Break room pictures', 'picture', m => m.caption || 'No caption', [['image_url', 'Picture', 'image'], ['caption', 'Caption', 'text', { max: 200 }], ['credit', 'Credit', 'text', { max: 160, hint: 'Name the source and licence if you did not make it.' }], ['position', 'Order', 'number']]],
 };
 async function content() {

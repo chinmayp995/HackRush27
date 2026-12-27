@@ -6,7 +6,7 @@ export const raw = s => new Safe(String(s));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const show = v => v == null || v === false || v === true ? '' : Array.isArray(v) ? v.map(show).join('') : v instanceof Safe ? v.s : esc(v);
 export const html = (parts, ...vals) => new Safe(parts.reduce((out, p, i) => out + p + (i < vals.length ? show(vals[i]) : ''), ''));
-export const url = u => /^(https?:\/\/|mailto:|tel:|#|assets\/)/i.test(u || '') ? u : '#';
+export const url = u => /^(https?:\/\/|mailto:|tel:|#|assets\/|images\/)/i.test(u || '') ? u : '#';
 export const link = (u, text, cls = '') => html`<a class="${cls}" href="${url(u)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -16,9 +16,15 @@ export const put = (el, content) => { el.innerHTML = show(content); return el; }
 // ── Markdown (statements, FAQs) ── cleaned before it reaches the page
 export function md(text) {
   const box = document.createElement('div');
-  box.innerHTML = DOMPurify.sanitize(marked.parse(text || '', { gfm: true, breaks: true }), { FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe'], FORBID_ATTR: ['style', 'id', 'class'] });
+  box.innerHTML = DOMPurify.sanitize(marked.parse(text || '', { gfm: true, breaks: true }), {
+    ADD_TAGS: ['video', 'source'],
+    ADD_ATTR: ['controls', 'playsinline', 'preload', 'loop', 'muted', 'poster', 'type', 'src'],
+    FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe'],
+    FORBID_ATTR: ['style', 'id', 'class'],
+  });
   $$('a', box).forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
   $$('img', box).forEach(i => { i.loading = 'lazy'; });
+  $$('video', box).forEach(v => { v.controls = true; v.playsInline = true; v.preload = 'metadata'; });
   return raw(box.innerHTML);
 }
 // Maths between $...$ or $$...$$ loads KaTeX only when a statement uses it.
@@ -79,9 +85,9 @@ export const field = ([name, label, type = 'text', x = {}], v = {}) => {
   if (type === 'checks') return html`<fieldset><legend>${label}</legend>${hint}<div class="checks">${x.options.map(([k, t]) => html`<label class="check"><input type="checkbox" name="${name}" value="${k}" ${raw((val || []).includes(k) ? 'checked' : '')}> <span>${t}</span></label>`)}</div></fieldset>`;
   const id = 'f-' + name + '-' + Math.random().toString(36).slice(2, 7);
   let c;
-  if (type === 'textarea') c = html`<textarea id="${id}" name="${name}" rows="${x.rows || 4}" maxlength="${x.max || 6000}" placeholder="${x.placeholder || ''}" ${a}>${val}</textarea>`;
+  if (type === 'textarea') c = html`<textarea id="${id}" name="${name}" rows="${x.rows || 4}" ${x.max === 0 || x.max === null ? '' : html`maxlength="${x.max || 6000}"`} placeholder="${x.placeholder || ''}" ${a}>${val}</textarea>`;
   else if (type === 'select') c = html`<select id="${id}" name="${name}">${x.options.map(([k, t]) => html`<option value="${k}" ${raw(String(k) === String(val) ? 'selected' : '')}>${t}</option>`)}</select>`;
-  else if (type === 'image') c = html`<input id="${id}" type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-image="${name}"><input type="url" name="${name}" value="${val}" placeholder="or paste an image link" aria-label="${label} link">`;
+  else if (type === 'image') c = html`<input id="${id}" type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-image="${name}"><input type="text" name="${name}" value="${val}" placeholder="images/team/name.jpg or https://..." aria-label="${label} location">`;
   else c = html`<input id="${id}" name="${name}" type="${type}" value="${type === 'datetime-local' ? toInput(val) : val}" maxlength="${x.max || 500}" placeholder="${x.placeholder || ''}" autocomplete="${x.auto || 'off'}" ${raw(type === 'number' ? `step="${x.step || 1}" min="${x.min ?? 0}"` : '')} ${a}>`;
   return html`<div class="field"><label for="${id}">${label}</label>${c}${hint}</div>`;
 };

@@ -2,44 +2,65 @@
     "faqs": [
         {
             "id": "3e3b7e68-f4fe-4843-82c3-09319d1d3974",
-            "answer": "Yes. You will learn a lot, and there are problems for beginners as well as experienced participants.",
+            "question": "I’ve never participated in a hackathon before. Should I still consider taking part?",
+            "answer": "Yes, and if you’re interested, you must! You will learn a lot while working on the problems. We have problems of varying difficulty levels for both beginners and seasoned participants! Don’t be intimidated by any aspect of HackRush. We look forward to having first-timers on board. Do ask our organizers for any clarifications.",
             "position": 1,
-            "question": "I have never been to a hackathon. Should I take part?",
             "deleted_at": null
         },
         {
             "id": "a24d748b-c100-44b5-b934-43e466553f5a",
-            "answer": "Anyone with an IIT Gandhinagar Google account, the one ending in @iitgn.ac.in. After your first sign-in you choose a username and password that you can use from then on.",
+            "question": "How large should my team be?",
+            "answer": "Team size is limited to 2 or fewer. However, you can change your team even during the hackathon by discussing it with the organizers.",
             "position": 2,
-            "question": "Who can sign in here?",
             "deleted_at": null
         },
         {
             "id": "8e99afc6-053c-4f23-b88b-d4ff0c70b1d1",
-            "answer": "Choose \"Continue with Google\" on the sign-in page, open Account and set a new one. Your team and submissions stay as they were.",
+            "question": "Can I participate individually?",
+            "answer": "Yes, you can. You can also join another team during the hackathon by discussing it with the organizers.",
             "position": 3,
-            "question": "I forgot my password.",
             "deleted_at": null
         },
         {
             "id": "ba956134-742c-4c1d-83e2-1bb71acd72c3",
-            "answer": "A short progress submission during the event. The stakeholder of your problem statement approves it, or tells you what to fix so that you can send it again.",
+            "question": "I’m interested in participating as a team. Does everyone need to fill out the registration form?",
+            "answer": "Yes. If you are working in a team, please ask all your team members to fill out the form.",
             "position": 4,
-            "question": "What is the mid-check?",
             "deleted_at": null
         },
         {
             "id": "03475fd6-3bae-4af0-af27-665916204e8c",
-            "answer": "Yes, as long as the form is open. Each time you submit, the new version replaces the old one and the old one is kept on record.",
+            "question": "How long is the hackathon?",
+            "answer": "The hackathon will start at 11 PM 8th January and end at 11 AM 10th January, followed by presentations from IITGN teams. The total length of the event would be 36 hours.",
             "position": 5,
-            "question": "Can we change a submission after sending it?",
             "deleted_at": null
         },
         {
             "id": "e83d2c6f-003f-4054-8d0f-02a34b5150a8",
-            "answer": "PDF, Word, PowerPoint, Excel, CSV, text, PNG, JPG and ZIP, up to 10 MB each and 5 per submission. Share anything larger as a link, and check that the link opens for others.",
+            "question": "I forgot to register by the deadline. Can I still participate?",
+            "answer": "Yes, you may participate. Contact the organizers for details.",
             "position": 6,
-            "question": "What files can we attach?",
+            "deleted_at": null
+        },
+        {
+            "id": "f7c8a912-1b34-4e56-9a78-bc0123456707",
+            "question": "Can I get to know more about the problems?",
+            "answer": "We will share the detailed problem statements via email shortly after the hackathon starts. The following are the problem areas for HackRush’27:\n\n- **Competitive Programming:** Participants will engage in intense coding challenges, honing their algorithmic and problem-solving skills in a competitive, collaborative environment.\n- **ML / AI:** The Hackathon provides a platform for participants to explore Machine Learning and Artificial Intelligence. The challenge will require the participants to process, analyze, and learn from some complex real-world datasets with underlying dependencies.\n- **Algorithmic Optimization:** HackRush’27 will challenge participants to optimize real-life situations into algorithms, encouraging them to find efficient and effective solutions.\n- **Robotics:** The event provides a unique opportunity for participants to explore the field of robotics, bringing their innovations to life and showcasing practical applications using their knowledge of controls, microprocessors, etc.\n- **DevOps:** Develop solutions that streamline and automate the software development lifecycle, focusing on continuous integration, continuous deployment, infrastructure management, monitoring, and scalability. Explore innovative ways to improve deployment efficiency, system reliability, and collaboration between development and operations teams.\n- **Computer Architecture:** The problem statement will require participants to delve into the intricacies of computer architecture, encouraging them to design and optimize systems for enhanced performance.\n- **Quantitative Finance:** In this segment, participants will dive into financial markets, focusing on price action trading strategies.\n- **Cybersecurity (CTF):** HackRush’27 will also feature Cybersecurity challenges, where participants will compete in a Capture The Flag (CTF) competition to test their skills in securing digital systems and networks.\n- **Computational Modeling of Materials:** Simulate the tensile behavior of low-dimensional nanomaterials using Molecular Dynamics (MD). Model atomic-scale interactions with empirical potentials and apply incremental uniaxial strain to evaluate mechanical properties under deformation.\n- **Game Development:** Participants will design and build intelligent game bots for a novel game (released at the start of HackRush) by combining creativity with programming. These bots will compete against one another in a tournament format to win the crown.\n- **Consultancy:** Participants will tackle real-world problem statements, analyzing scenarios and proposing data-driven, strategic solutions. The focus will be on structured thinking, feasibility analysis, and impactful decision-making.\n- **Embedded Systems:** This track challenges participants to design and implement hardware–software integrated solutions using microcontrollers and sensors. Teams will work on real-time systems, optimizing performance, reliability, and resource efficiency.\n- **Chemical Engineering:** This track invites participants to apply core chemical engineering principles to solve complex industrial and molecular challenges. The problem statement will require a deep dive into process design, thermodynamics, or reaction kinetics to develop innovative and sustainable engineering solutions.\n- **Civil Engineering (Transportation):** In this challenge, step into the role of a transport systems planner and tackle the morning rush around Pune Metro stations. Using a Python-based traffic simulator, design an efficient strategy to manage parking, feeder buses, road congestion, and commuter movement across five station areas. You will have a limited budget to allocate resources and develop a real-time controller that responds to changing traffic conditions and disruptions. Balance competing priorities, optimize network performance, and build a robust solution that keeps the city moving!\n- **Water Resource Engineering:** Participants will explore the intersection of water resource engineering and data science, focusing on a real challenge faced by Indian reservoir operators: managing limited water through the dry season. Using historical reservoir storage, rainfall, and soil moisture records from across India, the task is to anticipate how reservoir storage will evolve in the coming weeks and to plan weekly water distribution among drinking, irrigation, and industrial needs. Solutions must respect operational and safety limits while reducing shortages, reflecting the uncertainty and trade-offs that real water managers face every day. Solutions are judged on unseen data.\n- **Public Policy:** In this category, participants will step into the role of policy analysts to address pressing societal issues. The challenge focuses on synthesizing data, evaluating stakeholder impact, and crafting actionable frameworks that balance innovation with governance and ethical responsibility.\n- **Lost in Transmission (Wireless CTF):** Explore the world of wireless communication and signal processing through an interactive Capture the Flag challenge. Analyse signals, extract hidden information, and follow a trail of clues to uncover the final flag.",
+            "position": 7,
+            "deleted_at": null
+        },
+        {
+            "id": "f7c8a912-1b34-4e56-9a78-bc0123456708",
+            "question": "What results do I need to deliver?",
+            "answer": "At the end of the hackathon, your team must present your solutions to the problems you worked on to all participants and some invited faculty members.",
+            "position": 8,
+            "deleted_at": null
+        },
+        {
+            "id": "f7c8a912-1b34-4e56-9a78-bc0123456709",
+            "question": "What happens after the contest?",
+            "answer": "If your solution is really good (as decided by the judges), your team will have a chance to further develop it to completion.",
+            "position": 9,
             "deleted_at": null
         }
     ],

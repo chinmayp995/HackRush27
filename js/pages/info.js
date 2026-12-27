@@ -1,4 +1,4 @@
-import { html, $, on, md, link } from '../lib.js';
+import { html, $, on, md, link, url } from '../lib.js';
 import { S, list, loadProblems, rpc, isAdmin, ready, canSeeLeaderboard } from '../api.js';
 import { boardTable, grievanceBox } from '../parts.js';
 
@@ -14,7 +14,7 @@ const SECTIONS = [['organiser', 'Organisers'], ['member', 'Team members'], ['sta
 export async function people() {
   const all = await list('people'), initials = n => n.split(/\s+/).slice(0, 2).map(w => w[0]).join('');
   return { title: 'Team', view: html`<div class="wrap"><h1>Team</h1><p>The people to look for when something breaks, including you.</p>${isAdmin() && html`<p><a href="#/admin/content">Edit this page</a></p>`}
-    ${SECTIONS.map(([k, t]) => { const ps = all.filter(p => p.section === k); return ps.length ? html`<section class="people"><h2>${t}</h2><ul>${ps.map(p => html`<li>${p.photo_url ? html`<img src="${p.photo_url}" alt="" loading="lazy" width="96" height="96">` : html`<span class="noface" aria-hidden="true">${initials(p.name)}</span>`}<div><b>${p.link ? link(p.link, p.name) : p.name}</b><span>${p.title}</span>${p.email && link('mailto:' + p.email, p.email)}${p.phone && link('tel:' + p.phone.replace(/[^+\d]/g, ''), p.phone)}</div></li>`)}</ul></section>` : ''; })}</div>` };
+    ${SECTIONS.map(([k, t]) => { const ps = all.filter(p => p.section === k); return ps.length ? html`<section class="people"><h2>${t}</h2><ul>${ps.map(p => html`<li>${p.photo_url ? html`<img src="${url(p.photo_url)}" alt="${p.name}" loading="lazy" width="96" height="96">` : html`<span class="noface" aria-hidden="true">${initials(p.name)}</span>`}<div><b>${p.name}</b><span>${p.title}</span>${p.phone && link('tel:' + p.phone.replace(/[^+\d]/g, ''), p.phone)}${p.email && link('mailto:' + p.email, p.email)}${p.link && link(p.link, 'LinkedIn')}</div></li>`)}</ul></section>` : ''; })}</div>` };
 }
 
 export async function faq() {

@@ -1,6 +1,6 @@
 // The stakeholder's desk: everything about one problem statement. Admins get the same desk for all of them.
 import { html, $, $$, put, on, md, maths, link, when, ago, toast, field, values, ask, csv, toInput, plural } from '../lib.js';
-import { S, rpc, rows, from, loadProblems, runs, isAdmin, openFile, uploadStatementImage, resolveStatementImages } from '../api.js';
+import { S, rpc, rows, from, loadProblems, runs, isAdmin, openFile, resolveStatementImages } from '../api.js';
 import { tabs, chip, statusChip, submission, grievanceBox, boardTable } from '../parts.js';
 import { render } from '../app.js';
 
@@ -44,42 +44,104 @@ async function switches(p) {
 
 // ── Statement editor ──
 async function statement(p) {
-  const [[c], old] = await Promise.all([rows(() => from('problem_content').select('*').eq('problem_id', p.id)), rows(() => from('problem_versions').select('*').eq('problem_id', p.id).order('id', { ascending: false }).limit(30))]);
-  const F = [['title', 'Title', 'text', { required: 1, max: 160 }], ['tagline', 'One line about it', 'text', { max: 240 }], ['body', 'Statement', 'textarea', { rows: 22, max: 60000, hint: 'Use Markdown: # Heading, **bold**, - list, [text](link), ```code```, and $x^2$ for maths.' }], ['resources', 'Resource links', 'textarea', { rows: 4, hint: 'One per line, like: Dataset | https://example.com/data' }]];
+  const [[c], old, repoFiles] = await Promise.all([
+    rows(() => from('problem_content').select('*').eq('problem_id', p.id)),
+    rows(() => from('problem_versions').select('*').eq('problem_id', p.id).order('id', { ascending: false }).limit(30)),
+    fetch('images/statements/manifest.json').then(r => r.ok ? r.json() : []).catch(() => []),
+  ]);
+  const repoList = Array.isArray(repoFiles) ? repoFiles.filter(x => typeof x === 'string' && x.trim()) : [];
+  const F = [['title', 'Title', 'text', { required: 1, max: 160 }], ['tagline', 'One line about it', 'text', { max: 240 }], ['body', 'Statement', 'textarea', { rows: 24, max: null, hint: 'Use Markdown: # Heading, **bold**, - list, [text](link), ```code```, $x^2$ for maths. Paste (Ctrl+V), drop, or insert images/videos — they are saved for images/statements/ in the GitHub repo.' }], ['resources', 'Resource links', 'textarea', { rows: 4, hint: 'One per line, like: Dataset | https://example.com/data' }]];
   const res = r => (r || []).map(x => `${x.label} | ${x.url}`).join('\n');
+  const slugPart = (p.slug || 'ps').replace(/[^a-z0-9-]/gi, '').toLowerCase();
   return {
     view: html`<div class="editor"><form>${field(F[0], { title: p.title })}${field(F[1], { tagline: p.tagline })}
-      <div class="editor-tools row"><label class="plain file-btn">Insert image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-ps-img hidden></label><span class="quiet">Images are uploaded to Supabase Storage, never GitHub. PNG, JPG, WebP or GIF up to 3 MB.</span></div>
+      <div class="editor-tools row"><label class="plain file-btn">Insert image / video<input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/ogg,video/quicktime" data-ps-img hidden></label>
+        ${repoList.length ? html`<select data-repo-pick aria-label="Pick from images/statements"><option value="">Pick from images/statements/…</option>${repoList.map(x => html`<option value="${x}">${x.replace(/^images\/statements\//, '')}</option>`)}</select>` : ''}
+        <span class="quiet">Paste (Ctrl+V), drag-and-drop, or pick files. Each file downloads with its exact name — put it in <code>images/statements/</code> and push to GitHub.</span></div>
       ${field(F[2], { body: c?.body_md })}${field(F[3], { resources: res(c?.resources) })}<button class="main">${p.is_released ? 'Save and publish' : 'Save draft'}</button></form><div><h2>Preview</h2><article class="prose preview"></article></div></div>
       ${old.length ? html`<details><summary>Earlier versions (${old.length})</summary><ul class="versions">${old.map((v, i) => html`<li>${when(v.saved_at)} <span class="quiet">${v.body_md.length} characters</span> <button class="linkish" data-v="${i}">Load into the editor</button></li>`)}</ul></details>` : ''}`,
     start(root) {
-      const f = $('form', root), prev = $('.preview', root); let t, drawId = 0;
+      const f = $('form', root), ta = f.body, prev = $('.preview', root);
+      const localBlobs = new Map(); // repoPath -> blob URL for instant preview before pushing to GitHub
+      let t, drawId = 0;
       const draw = async () => {
         const mine = ++drawId;
-        const resolved = await resolveStatementImages(f.body.value);
+        const resolved = await resolveStatementImages(ta.value);
         if (mine !== drawId) return;
-        put(prev, md(resolved)); maths(prev);
+        put(prev, md(resolved));
+        // Swap any freshly added local files to their live blob preview URLs
+        if (localBlobs.size) {
+          $$('img, video, source', prev).forEach(el => {
+            const rawSrc = el.getAttribute('src') || '';
+            if (localBlobs.has(rawSrc)) el.setAttribute('src', localBlobs.get(rawSrc));
+          });
+        }
+        maths(prev);
       };
-      draw(); f.body.addEventListener('input', () => { f.dataset.dirty = 1; clearTimeout(t); t = setTimeout(draw, 250); });
-      const warn = e => { if (f.dataset.dirty) e.preventDefault(); }; addEventListener('beforeunload', warn);
-      on(root, 'change', '[data-ps-img]', async inp => {
-        const file = inp.files[0]; inp.value = ''; if (!file) return;
-        toast('Uploading image...');
-        const imgUrl = await uploadStatementImage(file, p.id);
-        const alt = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/[\[\]]/g, '').trim() || 'image';
-        const snippet = `\n![${alt}](${imgUrl})\n`;
-        const ta = f.body, start = ta.selectionStart ?? ta.value.length, end = ta.selectionEnd ?? ta.value.length;
+      const insertSnippet = async (repoPath, alt, isVideo) => {
+        const snippet = isVideo ? `\n<video src="${repoPath}" controls playsinline></video>\n` : `\n![${alt}](${repoPath})\n`;
+        const start = ta.selectionStart ?? ta.value.length, end = ta.selectionEnd ?? ta.value.length;
         ta.value = ta.value.slice(0, start) + snippet + ta.value.slice(end);
         ta.selectionStart = ta.selectionEnd = start + snippet.length;
-        ta.focus(); f.dataset.dirty = 1; draw();
-        toast(imgUrl.startsWith('sb-img://') ? 'Private image inserted. Save to keep it.' : 'Image inserted. Save to keep it.');
+        ta.focus(); f.dataset.dirty = 1; await draw();
+      };
+      const insertFiles = async fileList => {
+        const exts = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/ogg': 'ogg', 'video/quicktime': 'mov' };
+        const chosen = [...fileList].filter(x => x && (x.type?.startsWith('image/') || x.type?.startsWith('video/') || /\.(png|jpe?g|webp|gif|mp4|webm|ogg|mov)$/i.test(x.name || '')));
+        if (!chosen.length) return;
+        for (const file of chosen) {
+          const ext = exts[(file.type || '').toLowerCase()] || (file.name || '').split('.').pop()?.toLowerCase() || 'png';
+          const isVideo = ['mp4', 'webm', 'ogg', 'mov'].includes(ext);
+          const cleanName = (file.name || (isVideo ? 'video' : 'image')).replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || (isVideo ? 'video' : 'image');
+          const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+          const rand = Math.random().toString(36).slice(2, 6);
+          const fileName = `${slugPart}-${cleanName}-${stamp}-${rand}.${ext}`;
+          const repoPath = `images/statements/${fileName}`;
+          const blobUrl = URL.createObjectURL(file);
+          localBlobs.set(repoPath, blobUrl);
+          // Download with exact target filename so it just needs to be dropped into images/statements/ and pushed
+          const a = document.createElement('a');
+          a.href = blobUrl; a.download = fileName; a.style.display = 'none';
+          document.body.append(a); a.click(); a.remove();
+          await insertSnippet(repoPath, cleanName.replace(/-/g, ' '), isVideo);
+          toast(`Inserted ${repoPath}. Put the downloaded file in images/statements/ and push to GitHub.`);
+        }
+      };
+      draw(); ta.addEventListener('input', () => { f.dataset.dirty = 1; clearTimeout(t); t = setTimeout(draw, 250); });
+      ta.addEventListener('paste', e => {
+        const files = [...(e.clipboardData?.files || [])].filter(x => x.type?.startsWith('image/') || x.type?.startsWith('video/'));
+        if (!files.length) return;
+        e.preventDefault();
+        insertFiles(files).catch(err => toast(err.message, true));
+      });
+      ta.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); ta.classList.add('drop-active'); } });
+      ta.addEventListener('dragleave', () => ta.classList.remove('drop-active'));
+      ta.addEventListener('drop', e => {
+        ta.classList.remove('drop-active');
+        const files = [...(e.dataTransfer?.files || [])].filter(x => x.type?.startsWith('image/') || x.type?.startsWith('video/') || /\.(png|jpe?g|webp|gif|mp4|webm|ogg|mov)$/i.test(x.name || ''));
+        if (!files.length) return;
+        e.preventDefault();
+        insertFiles(files).catch(err => toast(err.message, true));
+      });
+      const warn = e => { if (f.dataset.dirty) e.preventDefault(); }; addEventListener('beforeunload', warn);
+      on(root, 'change', '[data-ps-img]', async inp => {
+        const files = [...inp.files]; inp.value = '';
+        await insertFiles(files);
+      });
+      on(root, 'change', '[data-repo-pick]', async sel => {
+        const val = sel.value; sel.value = ''; if (!val) return;
+        const repoPath = val.startsWith('images/') ? val : `images/statements/${val}`;
+        const isVideo = /\.(mp4|webm|ogg|mov)$/i.test(repoPath);
+        const alt = repoPath.split('/').pop().replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+        await insertSnippet(repoPath, alt, isVideo);
+        toast(`Inserted ${repoPath}.`);
       });
       on(root, 'click', '[data-v]', b => { const v = old[+b.dataset.v]; f.body.value = v.body_md; f.resources.value = res(v.resources); f.dataset.dirty = 1; draw(); toast('Loaded. Save to make it current.'); });
       on(root, 'submit', 'form', async () => {
         const v = values(f, F), resources = v.resources.split('\n').filter(l => l.trim()).map(l => { const i = l.lastIndexOf('|'); return { label: i < 0 ? l.trim() : l.slice(0, i).trim(), url: l.slice(i + 1).trim() }; });
         await rpc('save_statement', { p_problem: p.id, p_title: v.title, p_tagline: v.tagline, p_body: f.body.value, p_resources: resources }); delete f.dataset.dirty; toast('Saved.'); render({ quiet: true });
       });
-      return () => removeEventListener('beforeunload', warn);
+      return () => { removeEventListener('beforeunload', warn); localBlobs.forEach(u => URL.revokeObjectURL(u)); };
     },
   };
 }

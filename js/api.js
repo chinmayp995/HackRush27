@@ -121,24 +121,34 @@ setUploader(async file => {
   return sb.storage.from('media').getPublicUrl(path).data.publicUrl;
 });
 
-const IMG_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
-// Uploads a problem statement image to Supabase Storage (never to GitHub).
+const MEDIA_TYPES = {
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif',
+  'video/mp4': 'mp4', 'video/webm': 'webm', 'video/ogg': 'ogg', 'video/quicktime': 'mov',
+};
+// Uploads a problem statement image or video to Supabase Storage (never to GitHub).
 // Prefers the private "statement-media" bucket (gated by is_released RLS via sb-img:// signed URLs)
 // and falls back to the existing "media" bucket if "statement-media" has not been created yet.
-export async function uploadStatementImage(file, problemId) {
-  const ext = IMG_TYPES[file.type];
-  if (!ext) throw new Error('Pick a PNG, JPEG, WebP or GIF image.');
-  if (file.size > 3145728) throw new Error('Pick an image under 3 MB.');
-  if (!file.size) throw new Error('That image file is empty.');
+export async function uploadStatementMedia(file, problemId) {
+  const mime = (file.type || '').toLowerCase();
+  const extFromName = (file.name || '').split('.').pop()?.toLowerCase();
+  const fallbackExt = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm', 'ogg', 'mov'].includes(extFromName) ? extFromName : null;
+  const ext = MEDIA_TYPES[mime] || fallbackExt;
+  if (!ext) throw new Error('Pick an image (PNG, JPG, WebP, GIF) or video (MP4, WebM, OGG, MOV).');
+  const isVideo = ['mp4', 'webm', 'ogg', 'mov'].includes(ext);
+  if (!file.size) throw new Error('That file is empty.');
   const path = `${problemId}/${uuid()}.${ext}`;
-  const priv = await sb.storage.from('statement-media').upload(path, file, { contentType: file.type });
-  if (!priv.error) return `sb-img://${path}`;
+  const contentType = mime || (isVideo ? `video/${ext === 'mov' ? 'quicktime' : ext}` : `image/${ext === 'jpg' ? 'jpeg' : ext}`);
+  const priv = await sb.storage.from('statement-media').upload(path, file, { contentType });
+  if (!priv.error) return { url: `sb-img://${path}`, isVideo };
   if (/not found|bucket/i.test(priv.error.message || '')) {
-    const pubUp = await sb.storage.from('media').upload(`statements/${path}`, file, { contentType: file.type });
-    if (pubUp.error) throw new Error('The image did not upload. ' + pubUp.error.message);
-    return sb.storage.from('media').getPublicUrl(`statements/${path}`).data.publicUrl;
+    const pubUp = await sb.storage.from('media').upload(`statements/${path}`, file, { contentType });
+    if (pubUp.error) throw new Error('The file did not upload. ' + pubUp.error.message);
+    return { url: sb.storage.from('media').getPublicUrl(`statements/${path}`).data.publicUrl, isVideo };
   }
-  throw new Error('The image did not upload. ' + priv.error.message);
+  throw new Error('The file did not upload. ' + priv.error.message);
+}
+export async function uploadStatementImage(file, problemId) {
+  return (await uploadStatementMedia(file, problemId)).url;
 }
 
 // Replaces sb-img://<path> references with short-lived signed URLs from "statement-media".

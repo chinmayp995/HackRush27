@@ -23,7 +23,16 @@ const pages = [
 const path = () => decodeURI(location.hash.slice(1).split('?')[0]) || '/';
 export const go = p => { if (path() === p) render(); else location.hash = p; };
 
-let turn = 0, off;
+let turn = 0, off, memeList = [];
+fetch('images/memes/manifest.json').then(r => r.ok ? r.json() : []).then(d => { if (Array.isArray(d)) memeList = d.filter(x => typeof x === 'string' && /^(https?:\/\/|images\/)/i.test(x)); }).catch(() => {});
+const showLoadingMeme = main => {
+  if (!memeList.length || Math.random() > 0.45) return null;
+  const pick = memeList[Math.floor(Math.random() * memeList.length)];
+  return setTimeout(() => {
+    put(main, html`<div class="loading-meme"><img src="${pick}" alt="Loading meme" loading="eager"><span>Loading...</span></div>`);
+  }, 220);
+};
+
 export async function render({ quiet } = {}) {
   const mine = ++turn, here = path(), main = $('#main');
   const hit = pages.find(([re]) => re.test(here));
@@ -33,9 +42,11 @@ export async function render({ quiet } = {}) {
   if (S.me?.role === 'student' && (!S.me.username || !S.me.has_password) && here !== '/welcome') return go('/welcome');
   if ((guard === 'staff' && !isStaff()) || (guard === 'admin' && !isAdmin())) { put(main, html`<div class="wrap"><h1>That page is for organisers</h1><p><a href="#/me">Go to your dashboard</a></p></div>`); return; }
   if (!hit) { put(main, html`<div class="wrap"><h1>Nothing at this address</h1><p>The link may be old. <a href="#/">Go to the home page</a></p></div>`); return; }
+  const memeTimer = quiet ? null : showLoadingMeme(main);
   try {
     const mod = await load(), args = here.match(re).slice(1);
     const page = await mod[name](...args);
+    clearTimeout(memeTimer);
     if (mine !== turn) return;                     // the visitor has already moved on
     off?.(); off = null;
     // A fresh container each time, so handlers from the last page cannot linger.
@@ -44,6 +55,7 @@ export async function render({ quiet } = {}) {
     off = page.start?.(box) || null;
     if (!quiet) { window.scrollTo(0, 0); if (document.activeElement !== document.body) main.focus({ preventScroll: true }); track('opened', here); }
   } catch (e) {
+    clearTimeout(memeTimer);
     if (mine !== turn) return;
     console.error(e);
     put(main, html`<div class="wrap"><h1>This page did not load</h1><p>${e.message}</p><p><button class="main" data-reload>Try again</button></p></div>`);
@@ -98,13 +110,20 @@ async function pulse() {
 
 (async () => {
   const q = new URLSearchParams(location.search);
+  const errCode = q.get('error_code') || '';
   const refused = q.get('error_description') || q.get('error');
   try { await loadMe(); } catch (e) { toast(e.message, true); }
   await Promise.all([loadEvent(), loadProblems()]).catch(e => console.error(e));
   if (refused || q.has('code')) {
     history.replaceState(null, '', location.pathname + (refused ? '#/signin' : '#' + (store.get('next') || '/me')));
-    if (refused) toast(/saving new user|Only IIT/i.test(refused) ? 'Only IIT Gandhinagar accounts can sign in. Pick the Google account that ends in @iitgn.ac.in.' : 'Google sign-in did not finish. Try again.', true);
-    else { store.set('next', null); track('signed in'); }
+    if (refused) {
+      const msg = /saving new user|Only IIT/i.test(refused)
+        ? 'Only IIT Gandhinagar accounts can sign in. Pick the Google account that ends in @iitgn.ac.in.'
+        : /bad_oauth_state|state.*expired/i.test(errCode + ' ' + refused)
+        ? 'Google sign-in expired or redirected to the wrong address. Start sign-in again in this same tab, and check Supabase → Authentication → URL Configuration.'
+        : 'Google sign-in did not finish. Try again.';
+      toast(msg, true);
+    } else { store.set('next', null); track('signed in'); }
   }
   footer(); await render();
   setTimeout(pulse, 3000 + Math.random() * 10000); setInterval(pulse, 60000 + Math.random() * 10000);

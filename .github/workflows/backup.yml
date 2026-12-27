@@ -1,5 +1,5 @@
 # Optional: an encrypted copy of the whole database every 6 hours, kept for 30 days under the repository's Actions tab.
-# It does nothing until you add two repository secrets (see START-HERE.md, step 8):
+# It does nothing until you add two repository secrets (see README.md):
 #   SUPABASE_DB_URL     the "Session pooler" connection string from Supabase > Connect
 #   BACKUP_PASSPHRASE   any long phrase. Without it nobody can open the backup, including you.
 name: Database backup
@@ -16,7 +16,12 @@ jobs:
     steps:
       - name: Check that it is set up
         id: ready
-        run: if [ -n "$DB" ] && [ -n "$PASS" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"; else echo "Secrets are not set, so there is nothing to do."; fi
+        run: |
+          if [ -n "$DB" ] && [ -n "$PASS" ]; then
+            echo "yes=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Database backup secrets (SUPABASE_DB_URL, BACKUP_PASSPHRASE) are not set — NO backup was created."
+          fi
       - name: Dump and encrypt
         if: steps.ready.outputs.yes
         run: |
