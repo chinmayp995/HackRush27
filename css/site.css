@@ -104,3 +104,5 @@ main>div>.wrap.about,main>div>.wrap.domains,main>div>.wrap.when{padding-block:3.
 .team-members{margin:1rem 0}.team-members li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.65rem 0;border-bottom:1px solid var(--line)}.team-members .chip{margin-left:.5rem}
 .editor-tools{margin-bottom:.75rem}.file-btn{cursor:pointer;display:inline-block;font:500 .98rem/1.2 var(--kanit)}
 .loading-meme{display:grid;place-items:center;gap:.75rem;padding:2.5rem 1.25rem;text-align:center}.loading-meme img{max-width:min(360px,90vw);max-height:320px;border-radius:8px;box-shadow:0 8px 24px rgb(0 0 0/.12)}.loading-meme span{font:500 1.05rem var(--kanit);color:var(--mute)}
+.pending-media{display:block;color:#7d3a05;background:var(--waitbg);padding:.3rem .6rem;border-radius:4px;margin:.2rem 0 .8rem;font-size:.875rem}
+.missing-media{color:var(--bad);background:var(--badbg);padding:.6rem .9rem;border-radius:4px;font-size:.92rem;border-left:4px solid var(--bad)}

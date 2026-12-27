@@ -42,6 +42,48 @@ async function switches(p) {
   };
 }
 
+// ── Local draft media cache (keeps repo-bound images/videos previewable across Save & refresh) ──
+const localMediaBlobs = new Map();
+const openMediaDB = () => new Promise((ok, no) => {
+  try {
+    const r = indexedDB.open('hr27-draft-media', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files');
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  } catch (e) { no(e); }
+});
+const cacheDraftMedia = async (key, blob) => {
+  try {
+    const db = await openMediaDB();
+    await new Promise((ok, no) => {
+      const tx = db.transaction('files', 'readwrite');
+      tx.objectStore('files').put(blob, key);
+      tx.oncomplete = ok; tx.onerror = () => no(tx.error);
+    });
+  } catch { /* private mode / unavailable */ }
+};
+const loadDraftMedia = async key => {
+  if (localMediaBlobs.has(key)) return localMediaBlobs.get(key);
+  try {
+    const db = await openMediaDB();
+    const blob = await new Promise((ok, no) => {
+      const tx = db.transaction('files', 'readonly');
+      const g = tx.objectStore('files').get(key);
+      g.onsuccess = () => ok(g.result || null);
+      g.onerror = () => no(g.error);
+    });
+    if (blob) { const u = URL.createObjectURL(blob); localMediaBlobs.set(key, u); return u; }
+  } catch { /* ignore */ }
+  return null;
+};
+const dropDraftMedia = async key => {
+  try {
+    const db = await openMediaDB();
+    const tx = db.transaction('files', 'readwrite');
+    tx.objectStore('files').delete(key);
+  } catch { /* ignore */ }
+};
+
 // ── Statement editor ──
 async function statement(p) {
   const [[c], old, repoFiles] = await Promise.all([
@@ -62,20 +104,53 @@ async function statement(p) {
       ${old.length ? html`<details><summary>Earlier versions (${old.length})</summary><ul class="versions">${old.map((v, i) => html`<li>${when(v.saved_at)} <span class="quiet">${v.body_md.length} characters</span> <button class="linkish" data-v="${i}">Load into the editor</button></li>`)}</ul></details>` : ''}`,
     start(root) {
       const f = $('form', root), ta = f.body, prev = $('.preview', root);
-      const localBlobs = new Map(); // repoPath -> blob URL for instant preview before pushing to GitHub
       let t, drawId = 0;
       const draw = async () => {
         const mine = ++drawId;
         const resolved = await resolveStatementImages(ta.value);
         if (mine !== drawId) return;
         put(prev, md(resolved));
-        // Swap any freshly added local files to their live blob preview URLs
-        if (localBlobs.size) {
-          $$('img, video, source', prev).forEach(el => {
-            const rawSrc = el.getAttribute('src') || '';
-            if (localBlobs.has(rawSrc)) el.setAttribute('src', localBlobs.get(rawSrc));
-          });
-        }
+        // For images/statements/... paths: use the live server file once pushed;
+        // otherwise fall back to the cached local preview (survives Save draft AND refresh).
+        const showFallback = async el => {
+          const rawSrc = el.dataset.repoSrc || el.getAttribute('src') || '';
+          if (el.dataset.usedCache || el.dataset.shownMissing) return;
+          const cached = await loadDraftMedia(rawSrc);
+          if (mine !== drawId) return;
+          if (cached) {
+            el.dataset.usedCache = '1';
+            el.setAttribute('src', cached);
+            const note = document.createElement('small');
+            note.className = 'pending-media';
+            note.textContent = `Local preview only — place ${rawSrc.replace(/^images\/statements\//, '')} in images/statements/ and push to GitHub so everyone can see it.`;
+            el.insertAdjacentElement('afterend', note);
+          } else {
+            el.dataset.shownMissing = '1';
+            const box = document.createElement('p');
+            box.className = 'missing-media';
+            box.textContent = `Missing file: ${rawSrc} — copy the downloaded file into images/statements/ and push to GitHub.`;
+            el.replaceWith(box);
+          }
+        };
+        $$('img, video', prev).forEach(el => {
+          const rawSrc = el.getAttribute('src') || '';
+          if (!rawSrc.startsWith('images/statements/')) return;
+          el.dataset.repoSrc = rawSrc;
+          // Show cached preview immediately if already in memory (freshly pasted/dropped)
+          if (localMediaBlobs.has(rawSrc)) {
+            el.dataset.usedCache = '1';
+            el.setAttribute('src', localMediaBlobs.get(rawSrc));
+            const note = document.createElement('small');
+            note.className = 'pending-media';
+            note.textContent = `Local preview only — place ${rawSrc.replace(/^images\/statements\//, '')} in images/statements/ and push to GitHub so everyone can see it.`;
+            el.insertAdjacentElement('afterend', note);
+            return;
+          }
+          el.addEventListener('load', () => { dropDraftMedia(rawSrc); }, { once: true });
+          el.addEventListener('loadeddata', () => { dropDraftMedia(rawSrc); }, { once: true });
+          el.addEventListener('error', () => { showFallback(el); }, { once: true });
+          if (el.tagName === 'IMG' && el.complete && el.naturalWidth === 0) showFallback(el);
+        });
         maths(prev);
       };
       const insertSnippet = async (repoPath, alt, isVideo) => {
@@ -98,7 +173,8 @@ async function statement(p) {
           const fileName = `${slugPart}-${cleanName}-${stamp}-${rand}.${ext}`;
           const repoPath = `images/statements/${fileName}`;
           const blobUrl = URL.createObjectURL(file);
-          localBlobs.set(repoPath, blobUrl);
+          localMediaBlobs.set(repoPath, blobUrl);
+          await cacheDraftMedia(repoPath, file);
           // Download with exact target filename so it just needs to be dropped into images/statements/ and pushed
           const a = document.createElement('a');
           a.href = blobUrl; a.download = fileName; a.style.display = 'none';
@@ -141,7 +217,7 @@ async function statement(p) {
         const v = values(f, F), resources = v.resources.split('\n').filter(l => l.trim()).map(l => { const i = l.lastIndexOf('|'); return { label: i < 0 ? l.trim() : l.slice(0, i).trim(), url: l.slice(i + 1).trim() }; });
         await rpc('save_statement', { p_problem: p.id, p_title: v.title, p_tagline: v.tagline, p_body: f.body.value, p_resources: resources }); delete f.dataset.dirty; toast('Saved.'); render({ quiet: true });
       });
-      return () => { removeEventListener('beforeunload', warn); localBlobs.forEach(u => URL.revokeObjectURL(u)); };
+      return () => { removeEventListener('beforeunload', warn); };
     },
   };
 }
