@@ -1,0 +1,6 @@
+@supabase/supabase-js 2.121.0 MIT
+marked 18.4.4 MIT
+dompurify 3.5.2 (MPL-2.0 OR Apache-2.0)
+katex 0.19.4 MIT
+@fontsource/kanit 6.0.1 OFL-1.1
+@fontsource-variable/public-sans 6.0.1 OFL-1.1

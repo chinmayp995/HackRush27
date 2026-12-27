@@ -1,0 +1,32 @@
+# Optional: an encrypted copy of the whole database every 6 hours, kept for 30 days under the repository's Actions tab.
+# It does nothing until you add two repository secrets (see START-HERE.md, step 8):
+#   SUPABASE_DB_URL     the "Session pooler" connection string from Supabase > Connect
+#   BACKUP_PASSPHRASE   any long phrase. Without it nobody can open the backup, including you.
+name: Database backup
+on:
+  schedule: [{ cron: '23 */6 * * *' }]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      DB: ${{ secrets.SUPABASE_DB_URL }}
+      PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check that it is set up
+        id: ready
+        run: if [ -n "$DB" ] && [ -n "$PASS" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"; else echo "Secrets are not set, so there is nothing to do."; fi
+      - name: Dump and encrypt
+        if: steps.ready.outputs.yes
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+          PG=/usr/lib/postgresql/17/bin/pg_dump
+          $PG "$DB" --data-only -Fc --schema=public --schema=private -f app.dump
+          $PG "$DB" --data-only -Fc --table=auth.users --table=auth.identities -f accounts.dump
+          tar cz app.dump accounts.dump | gpg --batch --symmetric --cipher-algo AES256 --passphrase-fd 3 -o hackrush-backup.tar.gz.gpg 3<<<"$PASS"
+          rm app.dump accounts.dump
+      - uses: actions/upload-artifact@v4
+        if: steps.ready.outputs.yes
+        with: { name: hackrush-backup, path: hackrush-backup.tar.gz.gpg, retention-days: 30 }
