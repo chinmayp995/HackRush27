@@ -105,7 +105,22 @@ async function statement(p) {
       ${criteria.length ? html`<h2>How it is marked</h2><ul class="crit">${criteria.map(x => html`<li><b>${x.name}</b><span>${x.max_marks}</span>${x.description && html`<small>${x.description}</small>`}</li>`)}</ul>` : ''}
       ${(p.midcheck_deadline || p.final_deadline) && html`<h2>Deadlines</h2><ul class="crit">${p.midcheck_deadline && html`<li><b>Mid-check</b><span>${when(p.midcheck_deadline)}</span></li>`}${p.final_deadline && html`<li><b>Final</b><span>${when(p.final_deadline)}</span></li>`}</ul>`}
       <h2>Updates</h2>${updateList(updates)}</aside></div>`,
-    start: root => { maths($('.prose', root)); },
+    start: root => {
+      const prose = $('.prose', root);
+      $$('img, video', prose).forEach(el => {
+        const src = el.getAttribute('src') || '';
+        if (!src.startsWith('images/statements/')) return;
+        const markMissing = () => {
+          const box = document.createElement('p');
+          box.className = 'missing-media';
+          box.textContent = `Missing file: ${src} — add it to images/statements/ in the GitHub repo and push (or re-paste the image in Manage → Statement to embed it directly).`;
+          el.replaceWith(box);
+        };
+        el.addEventListener('error', markMissing, { once: true });
+        if (el.tagName === 'IMG' && el.complete && el.naturalWidth === 0) markMissing();
+      });
+      maths(prose);
+    },
   };
 }
 

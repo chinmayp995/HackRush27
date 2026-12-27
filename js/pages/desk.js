@@ -84,6 +84,40 @@ const dropDraftMedia = async key => {
   } catch { /* ignore */ }
 };
 
+// Compresses/converts an image file to a compact data: URI so it persists immediately in the statement
+// across Save draft, page refresh, and every device (never breaks, and stays behind is_released RLS).
+const fileToDataUrl = file => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result || ''));
+  r.onerror = () => no(r.error || new Error('Could not read that image.'));
+  r.readAsDataURL(file);
+});
+async function imageToEmbeddedDataUrl(file) {
+  const rawUrl = await fileToDataUrl(file);
+  if ((file.type || '').toLowerCase() === 'image/gif') return rawUrl;
+  try {
+    const img = await new Promise((ok, no) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => no(new Error('decode failed'));
+      i.src = rawUrl;
+    });
+    const maxW = 1400;
+    const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
+    const w = Math.max(1, Math.round(img.naturalWidth * scale));
+    const h = Math.max(1, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    const webp = canvas.toDataURL('image/webp', 0.86);
+    const best = webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.85);
+    return best.length < rawUrl.length ? best : rawUrl;
+  } catch {
+    return rawUrl;
+  }
+}
+
 // ── Statement editor ──
 async function statement(p) {
   const [[c], old, repoFiles] = await Promise.all([
@@ -92,14 +126,14 @@ async function statement(p) {
     fetch('images/statements/manifest.json').then(r => r.ok ? r.json() : []).catch(() => []),
   ]);
   const repoList = Array.isArray(repoFiles) ? repoFiles.filter(x => typeof x === 'string' && x.trim()) : [];
-  const F = [['title', 'Title', 'text', { required: 1, max: 160 }], ['tagline', 'One line about it', 'text', { max: 240 }], ['body', 'Statement', 'textarea', { rows: 24, max: null, hint: 'Use Markdown: # Heading, **bold**, - list, [text](link), ```code```, $x^2$ for maths. Paste (Ctrl+V), drop, or insert images/videos — they are saved for images/statements/ in the GitHub repo.' }], ['resources', 'Resource links', 'textarea', { rows: 4, hint: 'One per line, like: Dataset | https://example.com/data' }]];
+  const F = [['title', 'Title', 'text', { required: 1, max: 160 }], ['tagline', 'One line about it', 'text', { max: 240 }], ['body', 'Statement', 'textarea', { rows: 24, max: null, hint: 'Use Markdown: # Heading, **bold**, - list, [text](link), ```code```, $x^2$ for maths. Pasted/dropped images are saved directly inside the statement (works after Save & refresh, and stays private until released). Videos download for images/statements/.' }], ['resources', 'Resource links', 'textarea', { rows: 4, hint: 'One per line, like: Dataset | https://example.com/data' }]];
   const res = r => (r || []).map(x => `${x.label} | ${x.url}`).join('\n');
   const slugPart = (p.slug || 'ps').replace(/[^a-z0-9-]/gi, '').toLowerCase();
   return {
     view: html`<div class="editor"><form>${field(F[0], { title: p.title })}${field(F[1], { tagline: p.tagline })}
       <div class="editor-tools row"><label class="plain file-btn">Insert image / video<input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/ogg,video/quicktime" data-ps-img hidden></label>
         ${repoList.length ? html`<select data-repo-pick aria-label="Pick from images/statements"><option value="">Pick from images/statements/…</option>${repoList.map(x => html`<option value="${x}">${x.replace(/^images\/statements\//, '')}</option>`)}</select>` : ''}
-        <span class="quiet">Paste (Ctrl+V), drag-and-drop, or pick files. Each file downloads with its exact name — put it in <code>images/statements/</code> and push to GitHub.</span></div>
+        <span class="quiet">Paste (Ctrl+V), drag-and-drop, or pick files. Images persist immediately across Save &amp; refresh (kept private until released). Videos download for <code>images/statements/</code>.</span></div>
       ${field(F[2], { body: c?.body_md })}${field(F[3], { resources: res(c?.resources) })}<button class="main">${p.is_released ? 'Save and publish' : 'Save draft'}</button></form><div><h2>Preview</h2><article class="prose preview"></article></div></div>
       ${old.length ? html`<details><summary>Earlier versions (${old.length})</summary><ul class="versions">${old.map((v, i) => html`<li>${when(v.saved_at)} <span class="quiet">${v.body_md.length} characters</span> <button class="linkish" data-v="${i}">Load into the editor</button></li>`)}</ul></details>` : ''}`,
     start(root) {
@@ -168,6 +202,13 @@ async function statement(p) {
           const ext = exts[(file.type || '').toLowerCase()] || (file.name || '').split('.').pop()?.toLowerCase() || 'png';
           const isVideo = ['mp4', 'webm', 'ogg', 'mov'].includes(ext);
           const cleanName = (file.name || (isVideo ? 'video' : 'image')).replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || (isVideo ? 'video' : 'image');
+          if (!isVideo) {
+            toast(`Embedding ${file.name || 'image'}...`);
+            const dataUrl = await imageToEmbeddedDataUrl(file);
+            await insertSnippet(dataUrl, cleanName.replace(/-/g, ' '), false);
+            toast('Image inserted! Click Save to persist it for everyone.');
+            continue;
+          }
           const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
           const rand = Math.random().toString(36).slice(2, 6);
           const fileName = `${slugPart}-${cleanName}-${stamp}-${rand}.${ext}`;
@@ -175,12 +216,12 @@ async function statement(p) {
           const blobUrl = URL.createObjectURL(file);
           localMediaBlobs.set(repoPath, blobUrl);
           await cacheDraftMedia(repoPath, file);
-          // Download with exact target filename so it just needs to be dropped into images/statements/ and pushed
+          // Download video with exact target filename so it just needs to be dropped into images/statements/ and pushed
           const a = document.createElement('a');
           a.href = blobUrl; a.download = fileName; a.style.display = 'none';
           document.body.append(a); a.click(); a.remove();
-          await insertSnippet(repoPath, cleanName.replace(/-/g, ' '), isVideo);
-          toast(`Inserted ${repoPath}. Put the downloaded file in images/statements/ and push to GitHub.`);
+          await insertSnippet(repoPath, cleanName.replace(/-/g, ' '), true);
+          toast(`Inserted ${repoPath}. Put the downloaded video in images/statements/ and push to GitHub.`);
         }
       };
       draw(); ta.addEventListener('input', () => { f.dataset.dirty = 1; clearTimeout(t); t = setTimeout(draw, 250); });
@@ -215,7 +256,15 @@ async function statement(p) {
       on(root, 'click', '[data-v]', b => { const v = old[+b.dataset.v]; f.body.value = v.body_md; f.resources.value = res(v.resources); f.dataset.dirty = 1; draw(); toast('Loaded. Save to make it current.'); });
       on(root, 'submit', 'form', async () => {
         const v = values(f, F), resources = v.resources.split('\n').filter(l => l.trim()).map(l => { const i = l.lastIndexOf('|'); return { label: i < 0 ? l.trim() : l.slice(0, i).trim(), url: l.slice(i + 1).trim() }; });
-        await rpc('save_statement', { p_problem: p.id, p_title: v.title, p_tagline: v.tagline, p_body: f.body.value, p_resources: resources }); delete f.dataset.dirty; toast('Saved.'); render({ quiet: true });
+        try {
+          await rpc('save_statement', { p_problem: p.id, p_title: v.title, p_tagline: v.tagline, p_body: f.body.value, p_resources: resources });
+        } catch (err) {
+          if (/body_md_check|check constraint|value too long/i.test(err.message || '')) {
+            throw new Error('The statement is over the old 60,000-character limit. Run: alter table public.problem_content drop constraint if exists problem_content_body_md_check; in Supabase SQL Editor, then click Save again.');
+          }
+          throw err;
+        }
+        delete f.dataset.dirty; toast('Saved.'); render({ quiet: true });
       });
       return () => { removeEventListener('beforeunload', warn); };
     },
