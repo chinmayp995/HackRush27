@@ -1,4 +1,4 @@
-import { html, $, on, md, link, url } from '../lib.js';
+import { html, raw, $, on, md, link, url } from '../lib.js';
 import { S, list, loadProblems, rpc, isAdmin, ready, canSeeLeaderboard } from '../api.js';
 import { boardTable, grievanceBox } from '../parts.js';
 
@@ -10,11 +10,30 @@ export async function leaderboards() {
     : html`<div class="blank"><h2>No boards are live</h2><p>Each problem statement has its own. It shows up here when the stakeholder or an admin turns it on.</p></div>`}</div>` };
 }
 
+const ICON_PHONE = raw('<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>');
+const ICON_MAIL = raw('<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>');
+const ICON_LINKEDIN = raw('<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/></svg>');
+const iconBtn = (href, icon, label, cls = '') => html`<a class="icon-btn ${cls}" href="${url(href)}" target="${href.startsWith('http') ? '_blank' : '_self'}" ${href.startsWith('http') ? html`rel="noopener noreferrer"` : ''} aria-label="${label}" title="${label}">${icon}</a>`;
+
 const SECTIONS = [['organiser', 'Organisers'], ['member', 'Team members'], ['stakeholder', 'Problem statement stakeholders']];
 export async function people() {
   const all = await list('people'), initials = n => n.split(/\s+/).slice(0, 2).map(w => w[0]).join('');
   return { title: 'Team', view: html`<div class="wrap"><h1>Team</h1><p>The people to look for when something breaks, including you.</p>${isAdmin() && html`<p><a href="#/admin/content">Edit this page</a></p>`}
-    ${SECTIONS.map(([k, t]) => { const ps = all.filter(p => p.section === k); return ps.length ? html`<section class="people"><h2>${t}</h2><ul>${ps.map(p => html`<li>${p.photo_url ? html`<img src="${url(p.photo_url)}" alt="${p.name}" loading="lazy" width="96" height="96">` : html`<span class="noface" aria-hidden="true">${initials(p.name)}</span>`}<div><b>${p.name}</b><span>${p.title}</span>${p.phone && link('tel:' + p.phone.replace(/[^+\d]/g, ''), p.phone)}${p.email && link('mailto:' + p.email, p.email)}${p.link && link(p.link, 'LinkedIn')}</div></li>`)}</ul></section>` : ''; })}</div>` };
+    ${SECTIONS.map(([k, t]) => {
+      const ps = all.filter(p => p.section === k);
+      return ps.length ? html`<section class="people"><h2>${t}</h2><ul class="team-grid">${ps.map(p => html`<li class="person-card">
+        <div class="person-photo">${p.photo_url ? html`<img src="${url(p.photo_url)}" alt="${p.name}" loading="lazy">` : html`<span class="noface" aria-hidden="true">${initials(p.name)}</span>`}</div>
+        <div class="person-body">
+          <h3>${p.name}</h3>
+          ${p.title && html`<p class="person-role">${p.title}</p>`}
+          ${(p.phone || p.email || p.link) ? html`<div class="person-links">
+            ${p.phone && iconBtn('tel:' + p.phone.replace(/[^+\d]/g, ''), ICON_PHONE, `Call ${p.phone}`)}
+            ${p.email && iconBtn('mailto:' + p.email, ICON_MAIL, `Email ${p.email}`)}
+            ${p.link && iconBtn(p.link, ICON_LINKEDIN, `${p.name} on LinkedIn`, 'linkedin')}
+          </div>` : ''}
+        </div>
+      </li>`)}</ul></section>` : '';
+    })}</div>` };
 }
 
 export async function faq() {

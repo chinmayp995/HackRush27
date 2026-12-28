@@ -32,12 +32,20 @@ export const SWITCHES = [['is_released', 'Statement is public', 'Students can re
   ['leaderboard_show_members', 'Show member names on leaderboard', 'Show each team\'s members alongside the team name.'], ['leaderboard_public', 'Public leaderboard (no sign-in)', 'Let anyone view the live leaderboard without signing in. Only an admin can change this.'], ['marks_locked', 'Lock marks', 'Nobody can change marks. Only an admin can unlock them.']];
 async function switches(p) {
   const F = [['midcheck_deadline', 'Mid-check deadline', 'datetime-local', { hint: 'Leave empty for none. The form closes by itself at this time.' }], ['final_deadline', 'Final deadline', 'datetime-local'], ['midcheck_note', 'Instructions above the mid-check form', 'textarea', { rows: 3, max: 2000 }], ['final_note', 'Instructions above the final form', 'textarea', { rows: 3, max: 2000 }]];
+  const maxVal = p.max_members ?? (S.event.team_max || 4);
   return {
-    view: html`<div class="two"><section><h2>On and off</h2><p class="quiet">Changes apply to students immediately.</p>${SWITCHES.map(([k, t, d]) => html`<label class="switch"><input type="checkbox" role="switch" data-k="${k}" ${p[k] ? html`checked` : ''} ${(k === 'marks_locked' && p[k] && !isAdmin()) || (k === 'leaderboard_public' && !isAdmin()) ? html`disabled` : ''}><span><b>${t}</b><small>${d}</small></span></label>`)}</section>
-      <form class="panel"><h2>Deadlines and instructions</h2>${F.map(f => field(f, p))}<button class="main">Save</button></form></div>`,
+    view: html`<div class="two"><section><h2>On and off</h2><p class="quiet">Changes apply to students immediately.</p>${SWITCHES.map(([k, t, d]) => html`<label class="switch"><input type="checkbox" role="switch" data-k="${k}" ${p[k] ? html`checked` : ''} ${(k === 'marks_locked' && p[k] && !isAdmin()) || (k === 'leaderboard_public' && !isAdmin()) ? html`disabled` : ''}><span><b>${t}</b><small>${d}</small></span></label>`)}
+      ${isAdmin() ? html`<form class="panel" data-size style="margin-top:1.5rem"><h3>Team size limit</h3>${field(['max_members', 'Maximum people per team', 'number', { min: 1, value: maxVal, hint: '1 = solo, 2 = pair (team name optional), 3+ = team name required.' }])}<button class="main">Update team size</button></form>` : html`<p class="quiet" style="margin-top:1rem">Maximum team size: <b>${maxVal}</b> ${maxVal === 1 ? 'person (solo)' : 'people'} (only an admin can change this).</p>`}</section>
+      <form class="panel" data-meta><h2>Deadlines and instructions</h2>${F.map(f => field(f, p))}<button class="main">Save</button></form></div>`,
     start(root) {
       on(root, 'change', '[data-k]', async i => { try { await rpc('set_switches', { p_problem: p.id, p: { [i.dataset.k]: i.checked } }); p[i.dataset.k] = i.checked; toast(`${SWITCHES.find(s => s[0] === i.dataset.k)[1]}: ${i.checked ? 'on' : 'off'}.`); } catch (e) { i.checked = !i.checked; throw e; } });
-      on(root, 'submit', 'form', async f => { const v = values(f, F); await rpc('set_switches', { p_problem: p.id, p: { ...v, midcheck_deadline: v.midcheck_deadline || '', final_deadline: v.final_deadline || '' } }); toast('Saved.'); });
+      on(root, 'submit', '[data-size]', async f => {
+        const n = Math.max(1, Math.min(20, Number(f.max_members.value) || 1));
+        await rpc('admin_save_problem', { p_id: p.id, p: { max_members: n } });
+        p.max_members = n;
+        toast(`Max team size set to ${n}.`);
+      });
+      on(root, 'submit', '[data-meta]', async f => { const v = values(f, F); await rpc('set_switches', { p_problem: p.id, p: { ...v, midcheck_deadline: v.midcheck_deadline || '', final_deadline: v.final_deadline || '' } }); toast('Saved.'); });
     },
   };
 }
@@ -126,22 +134,42 @@ async function statement(p) {
     fetch('images/statements/manifest.json').then(r => r.ok ? r.json() : []).catch(() => []),
   ]);
   const repoList = Array.isArray(repoFiles) ? repoFiles.filter(x => typeof x === 'string' && x.trim()) : [];
-  const F = [['title', 'Title', 'text', { required: 1, max: 160 }], ['tagline', 'One line about it', 'text', { max: 240 }], ['body', 'Statement', 'textarea', { rows: 24, max: null, hint: 'Use Markdown: # Heading, **bold**, - list, [text](link), ```code```, $x^2$ for maths. Pasted/dropped images are saved directly inside the statement (works after Save & refresh, and stays private until released). Videos download for images/statements/.' }], ['resources', 'Resource links', 'textarea', { rows: 4, hint: 'One per line, like: Dataset | https://example.com/data' }]];
+  // Collapse giant embedded data:image/... strings into clean short tokens (img:1, img:2, ...) inside the editor.
+  // They expand back automatically in the live preview and when saving — so images work reliably everywhere without cluttering Markdown.
+  const embeddedImages = new Map();
+  let imgSeq = 0;
+  const collapseImages = mdText => (mdText || '').replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g, match => {
+    for (const [k, v] of embeddedImages) if (v === match) return k;
+    const tok = `img:${++imgSeq}`;
+    embeddedImages.set(tok, match);
+    return tok;
+  });
+  const expandImages = mdText => (mdText || '').replace(/\bimg:\d+\b/g, tok => embeddedImages.get(tok) || tok);
+  const registerImage = dataUrl => {
+    for (const [k, v] of embeddedImages) if (v === dataUrl) return k;
+    const tok = `img:${++imgSeq}`;
+    embeddedImages.set(tok, dataUrl);
+    return tok;
+  };
+  const initialBody = collapseImages(c?.body_md);
+
+  const F = [['title', 'Title', 'text', { required: 1, max: 160 }], ['tagline', 'One line about it', 'text', { max: 240 }], ['body', 'Statement', 'textarea', { rows: 24, max: null, hint: 'Use Markdown: # Heading, **bold**, - list, [text](link), ```code```, $x^2$ for maths. Pasted images appear as short tokens like ![alt](img:1) and expand automatically in Preview & Save.' }], ['resources', 'Resource links', 'textarea', { rows: 4, hint: 'One per line, like: Dataset | https://example.com/data' }]];
   const res = r => (r || []).map(x => `${x.label} | ${x.url}`).join('\n');
   const slugPart = (p.slug || 'ps').replace(/[^a-z0-9-]/gi, '').toLowerCase();
   return {
     view: html`<div class="editor"><form>${field(F[0], { title: p.title })}${field(F[1], { tagline: p.tagline })}
       <div class="editor-tools row"><label class="plain file-btn">Insert image / video<input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/ogg,video/quicktime" data-ps-img hidden></label>
         ${repoList.length ? html`<select data-repo-pick aria-label="Pick from images/statements"><option value="">Pick from images/statements/…</option>${repoList.map(x => html`<option value="${x}">${x.replace(/^images\/statements\//, '')}</option>`)}</select>` : ''}
-        <span class="quiet">Paste (Ctrl+V), drag-and-drop, or pick files. Images persist immediately across Save &amp; refresh (kept private until released). Videos download for <code>images/statements/</code>.</span></div>
-      ${field(F[2], { body: c?.body_md })}${field(F[3], { resources: res(c?.resources) })}<button class="main">${p.is_released ? 'Save and publish' : 'Save draft'}</button></form><div><h2>Preview</h2><article class="prose preview"></article></div></div>
+        <span class="quiet">Paste (Ctrl+V), drop, or pick files. Images show cleanly as <code>img:1</code> in the box and stay private until released.</span></div>
+      ${field(F[2], { body: initialBody })}${field(F[3], { resources: res(c?.resources) })}<button class="main">${p.is_released ? 'Save and publish' : 'Save draft'}</button></form><div><h2>Preview</h2><article class="prose preview"></article></div></div>
       ${old.length ? html`<details><summary>Earlier versions (${old.length})</summary><ul class="versions">${old.map((v, i) => html`<li>${when(v.saved_at)} <span class="quiet">${v.body_md.length} characters</span> <button class="linkish" data-v="${i}">Load into the editor</button></li>`)}</ul></details>` : ''}`,
     start(root) {
       const f = $('form', root), ta = f.body, prev = $('.preview', root);
       let t, drawId = 0;
       const draw = async () => {
         const mine = ++drawId;
-        const resolved = await resolveStatementImages(ta.value);
+        const expanded = expandImages(ta.value);
+        const resolved = await resolveStatementImages(expanded);
         if (mine !== drawId) return;
         put(prev, md(resolved));
         // For images/statements/... paths: use the live server file once pushed;
@@ -203,10 +231,11 @@ async function statement(p) {
           const isVideo = ['mp4', 'webm', 'ogg', 'mov'].includes(ext);
           const cleanName = (file.name || (isVideo ? 'video' : 'image')).replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || (isVideo ? 'video' : 'image');
           if (!isVideo) {
-            toast(`Embedding ${file.name || 'image'}...`);
+            toast(`Adding ${file.name || 'image'}...`);
             const dataUrl = await imageToEmbeddedDataUrl(file);
-            await insertSnippet(dataUrl, cleanName.replace(/-/g, ' '), false);
-            toast('Image inserted! Click Save to persist it for everyone.');
+            const tok = registerImage(dataUrl);
+            await insertSnippet(tok, cleanName.replace(/-/g, ' '), false);
+            toast(`Inserted as ${tok}! Click Save to keep it.`);
             continue;
           }
           const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
@@ -253,11 +282,12 @@ async function statement(p) {
         await insertSnippet(repoPath, alt, isVideo);
         toast(`Inserted ${repoPath}.`);
       });
-      on(root, 'click', '[data-v]', b => { const v = old[+b.dataset.v]; f.body.value = v.body_md; f.resources.value = res(v.resources); f.dataset.dirty = 1; draw(); toast('Loaded. Save to make it current.'); });
+      on(root, 'click', '[data-v]', b => { const v = old[+b.dataset.v]; ta.value = collapseImages(v.body_md); f.resources.value = res(v.resources); f.dataset.dirty = 1; draw(); toast('Loaded. Save to make it current.'); });
       on(root, 'submit', 'form', async () => {
         const v = values(f, F), resources = v.resources.split('\n').filter(l => l.trim()).map(l => { const i = l.lastIndexOf('|'); return { label: i < 0 ? l.trim() : l.slice(0, i).trim(), url: l.slice(i + 1).trim() }; });
+        const fullBody = expandImages(ta.value);
         try {
-          await rpc('save_statement', { p_problem: p.id, p_title: v.title, p_tagline: v.tagline, p_body: f.body.value, p_resources: resources });
+          await rpc('save_statement', { p_problem: p.id, p_title: v.title, p_tagline: v.tagline, p_body: fullBody, p_resources: resources });
         } catch (err) {
           if (/body_md_check|check constraint|value too long/i.test(err.message || '')) {
             throw new Error('The statement is over the old 60,000-character limit. Run: alter table public.problem_content drop constraint if exists problem_content_body_md_check; in Supabase SQL Editor, then click Save again.');

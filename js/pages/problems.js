@@ -219,10 +219,12 @@ async function teamView(p) {
         : html`<h2>Invite a teammate</h2><p class="quiet">They will get a notification and must accept. Once in a team for ${p.title}, a person cannot join another team for this same problem.</p>
           <form data-invite>${field(['identifier', 'IITGN email or username', 'text', { required: 1, placeholder: 'name@iitgn.ac.in or username' }])}<button class="main">Send invite</button></form>`}
         ${out.length ? html`<h3>Pending invites sent</h3><ul class="mini-list">${out.map(i => html`<li><span><b>${i.to_name || i.to_email}</b><small>${i.to_email}</small></span><button class="linkish" data-inv-cancel="${i.id}">Cancel</button></li>`)}</ul>` : ''}
+        <p style="margin-top:1rem"><button type="button" class="plain" data-team-refresh>Refresh team &amp; invites</button></p>
       </aside>
     </div>`,
     start(root) {
       const again = async m => { await loadMe(); toast(m); dispatchEvent(new Event('hashchange')); };
+      on(root, 'click', '[data-team-refresh]', () => again('Refreshed.'));
       on(root, 'submit', '[data-invite]', async f => {
         await rpc('invite_to_ps_team', { p_problem: p.id, p_identifier: f.identifier.value.trim() });
         await again('Invite sent! They will see it on their dashboard.');

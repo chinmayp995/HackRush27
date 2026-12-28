@@ -53,7 +53,7 @@ export async function render({ quiet } = {}) {
     const box = document.createElement('div'); put(box, page.view); main.replaceChildren(box);
     document.title = page.title ? `${page.title} | HackRush 2027` : 'HackRush 2027';
     off = page.start?.(box) || null;
-    if (!quiet) { window.scrollTo(0, 0); if (document.activeElement !== document.body) main.focus({ preventScroll: true }); track('opened', here); }
+    if (!quiet) { window.scrollTo(0, 0); if (document.activeElement !== document.body) main.focus({ preventScroll: true }); }
   } catch (e) {
     clearTimeout(memeTimer);
     if (mine !== turn) return;

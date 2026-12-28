@@ -91,8 +91,19 @@ export async function signInGoogle() {
   const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { hd: 'iitgn.ac.in', prompt: 'select_account' } } });
   if (error) throw error;
 }
-export async function signOut() { await track('signed out'); await sb.auth.signOut({ scope: 'local' }); S.me = null; }
-export const track = (kind, path = '') => S.me ? sb.rpc('track', { p_kind: kind, p_path: path }).then(() => { }, () => { }) : null;
+export async function signOut() {
+  await track('signed out');
+  await sb.auth.signOut({ scope: 'local' });
+  S.me = null;
+  // Clear cached problem statement bodies on sign-out so a shared browser never shows another role's draft.
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith('hr27.copy.body.') || k.startsWith('hr27.copy.criteria.')) localStorage.removeItem(k);
+    }
+  } catch { /* private window */ }
+}
+// Keep activity logs lean: only record sign-in and sign-out events (not every page navigation).
+export const track = (kind, path = '') => (S.me && (kind === 'signed in' || kind === 'signed out')) ? sb.rpc('track', { p_kind: kind, p_path: path }).then(() => { }, () => { }) : null;
 
 // ── Files ──
 const TYPES = { pdf: 'application/pdf', zip: 'application/zip', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', txt: 'text/plain', csv: 'text/csv', md: 'text/markdown',
