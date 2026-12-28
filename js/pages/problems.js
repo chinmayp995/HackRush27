@@ -67,10 +67,8 @@ export async function one(slug, tab = 'statement') {
         const needName = needsTeamName(p);
         return ask({
           title: `Register for ${p.title}`,
-          text: needName
-            ? `This problem allows up to ${max} members per team. Choose a team name, then invite your teammates.`
-            : `This problem allows pairs (up to 2 people). You can add a team name or leave it blank.`,
-          fields: [['name', needName ? 'Team name' : 'Team name (optional)', 'text', { required: needName, max: 40, placeholder: needName ? 'e.g. Binary Bandits' : 'Defaults to member names' }]],
+          text: `This problem allows up to ${max} members per team. Choose a team name, then invite your teammates.`,
+          fields: [['name', 'Team name', 'text', { required: needName, max: 40, placeholder: 'e.g. Binary Bandits' }]],
           button: 'Register',
           save: v => register(v.name),
         });

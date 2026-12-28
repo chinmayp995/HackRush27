@@ -27,7 +27,7 @@ async function overview() {
 
 async function problems() {
   const F = [['title', 'Title', 'text', { required: 1, max: 160 }], ['domain', 'Domain', 'text', { required: 1, max: 80 }], ['slug', 'Web address', 'text', { required: 1, max: 60, hint: 'Small letters, numbers and hyphens, like web-development' }], ['track', 'Track', 'text', { required: 1, max: 60, hint: 'Statements with the same track are grouped on the home page.' }], ['position', 'Order in the list', 'number'],
-    ['max_members', 'Maximum people per team', 'number', { min: 1, hint: '1 = solo, 2 = pair (team name optional), 3+ = team name required.' }],
+    ['max_members', 'Maximum people per team', 'number', { min: 1, hint: '1 = solo, 2+ = team name required.' }],
     ['max_teams', 'Maximum teams (empty for no limit)', 'number', { min: 1 }],
     ['leaderboard_public', 'Allow viewing leaderboard without signing in', 'checkbox', { hint: 'Only applies when the live leaderboard switch is on.' }],
     ['is_listed', 'Show it on the site', 'checkbox']];

@@ -10,7 +10,7 @@ export const isAdmin = () => S.me?.role === 'admin';
 export const isStaff = () => S.me?.role === 'admin' || S.me?.role === 'stakeholder';
 export const runs = id => isAdmin() || (S.me?.role === 'stakeholder' && S.me.runs.includes(id));
 export const maxMembers = p => Math.max(1, Number(p?.max_members ?? S.event.team_max ?? 4));
-export const needsTeamName = p => maxMembers(p) > 2;
+export const needsTeamName = p => maxMembers(p) >= 2;
 export const myPendingInvites = () => S.me?.invites ?? [];
 export const myTeamFor = problemId => {
   if (!S.me) return null;
