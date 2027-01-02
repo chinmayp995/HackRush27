@@ -123,7 +123,7 @@ export function download(name, text, type = 'application/json') {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 export function csv(name, head, rows) {
-  // A leading = + - @ would run as a formula in Excel, so those cells get a quote mark in front.
-  const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s) && isNaN(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  // A leading = + - @ (even after spaces/newlines) would run as a formula in Excel, so those cells get a quote mark in front.
+  const cell = v => { let s = String(v ?? ''); if (/^[\s]*[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s.trim())) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
   download(name, '\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n'), 'text/csv');
 }

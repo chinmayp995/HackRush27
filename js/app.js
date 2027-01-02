@@ -40,8 +40,8 @@ export async function render({ quiet } = {}) {
   const [re, load, name = 'default', guard] = hit ?? [];
   if (guard && !S.me) { store.set('next', here); return go('/signin'); }
   if (S.me?.role === 'student' && (!S.me.username || !S.me.has_password) && here !== '/welcome') return go('/welcome');
-  if ((guard === 'staff' && !isStaff()) || (guard === 'admin' && !isAdmin())) { put(main, html`<div class="wrap"><h1>That page is for organisers</h1><p><a href="#/me">Go to your dashboard</a></p></div>`); return; }
-  if (!hit) { put(main, html`<div class="wrap"><h1>Nothing at this address</h1><p>The link may be old. <a href="#/">Go to the home page</a></p></div>`); return; }
+  if ((guard === 'staff' && !isStaff()) || (guard === 'admin' && !isAdmin())) { document.title = 'Organisers only | HackRush 2027'; put(main, html`<div class="wrap"><h1>That page is for organisers</h1><p><a href="#/me">Go to your dashboard</a></p></div>`); return; }
+  if (!hit) { document.title = 'Not found | HackRush 2027'; put(main, html`<div class="wrap"><h1>Nothing at this address</h1><p>The link may be old. <a href="#/">Go to the home page</a></p></div>`); return; }
   const memeTimer = quiet ? null : showLoadingMeme(main);
   try {
     const mod = await load(), args = here.match(re).slice(1);

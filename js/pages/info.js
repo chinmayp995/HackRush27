@@ -62,7 +62,7 @@ export async function people() {
                   <h3>${p.name}</h3>
                   ${p.title && html`<p class="album-role">${p.title}</p>`}
                   ${(p.phone || p.email || p.link) ? html`<div class="album-dock">
-                    ${p.phone && iconBtn('tel:' + p.phone.replace(/[^+\d]/g, ''), ICON_PHONE, `Call ${p.phone}`)}
+                    ${p.phone && p.phone.replace(/[^+\d]/g, '').length >= 7 && iconBtn('tel:' + p.phone.replace(/[^+\d]/g, ''), ICON_PHONE, `Call ${p.phone}`)}
                     ${p.email && iconBtn('mailto:' + p.email, ICON_MAIL, `Email ${p.email}`)}
                     ${p.link && iconBtn(p.link, ICON_LINKEDIN, `${p.name} on LinkedIn`, 'linkedin')}
                   </div>` : ''}

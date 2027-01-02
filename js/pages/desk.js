@@ -231,6 +231,9 @@ async function statement(p) {
           const isVideo = ['mp4', 'webm', 'ogg', 'mov'].includes(ext);
           const cleanName = (file.name || (isVideo ? 'video' : 'image')).replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || (isVideo ? 'video' : 'image');
           if (!isVideo) {
+            if ((file.type || '').toLowerCase() === 'image/gif' && file.size > 1048576) {
+              throw new Error('That GIF is over 1 MB. Convert it to a shorter GIF or upload an MP4 video so the database stays fast.');
+            }
             toast(`Adding ${file.name || 'image'}...`);
             const dataUrl = await imageToEmbeddedDataUrl(file);
             const tok = registerImage(dataUrl);

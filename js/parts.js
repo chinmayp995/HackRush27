@@ -50,7 +50,7 @@ export async function grievanceBox(scope, { staff, canRaise }) {
         if (!body && !status) throw new Error('Write a reply first.');
         await rpc('answer_grievance', { p_id: f.dataset.reply, p_body: body, p_status: status }); toast('Saved.'); await again();
       });
-      if (staff) on(root, 'change', 'select[name=status]', async s => { await rpc('answer_grievance', { p_id: s.form.dataset.reply, p_body: '', p_status: s.value }); toast(`Marked as ${s.value}.`); });
+      if (staff) on(root, 'change', 'select[name=status]', async s => { await rpc('answer_grievance', { p_id: s.form.dataset.reply, p_body: '', p_status: s.value }); toast(`Marked as ${s.value}.`); await again(); });
     },
   };
 }

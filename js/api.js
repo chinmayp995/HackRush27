@@ -50,7 +50,7 @@ export const from = t => sb.from(t);
 // Public content keeps its last good copy, so the site still opens if the database is unreachable.
 let spare, down = 0;
 export async function pub(key, query) {
-  if (ready && Date.now() > down) try { const d = await rows(query, 1); store.set('copy.' + key, d); S.offline = false; return d; }
+  if (ready && Date.now() > down) try { const d = await rows(query, 1); if (!(key.startsWith('body.') && JSON.stringify(d).length > 250000)) store.set('copy.' + key, d); S.offline = false; return d; }
     catch (e) { if (!e.net) throw e; S.offline = true; down = Date.now() + 15000; }   // use copies for a while instead of making every page wait
   const saved = store.get('copy.' + key); if (saved) return saved;
   spare ??= await (await fetch('data/starting-content.json')).json();
@@ -95,12 +95,13 @@ export async function signOut() {
   await track('signed out');
   await sb.auth.signOut({ scope: 'local' });
   S.me = null;
-  // Clear cached problem statement bodies on sign-out so a shared browser never shows another role's draft.
+  // Clear cached problem statement bodies and local draft media on sign-out (shared browser safety).
   try {
     for (const k of Object.keys(localStorage)) {
       if (k.startsWith('hr27.copy.body.') || k.startsWith('hr27.copy.criteria.')) localStorage.removeItem(k);
     }
   } catch { /* private window */ }
+  try { indexedDB.deleteDatabase('hr27-draft-media'); } catch { /* unavailable */ }
 }
 // Keep activity logs lean: only record sign-in and sign-out events (not every page navigation).
 export const track = (kind, path = '') => (S.me && (kind === 'signed in' || kind === 'signed out')) ? sb.rpc('track', { p_kind: kind, p_path: path }).then(() => { }, () => { }) : null;
@@ -124,10 +125,15 @@ export async function openFile(path, name) {
   if (error) throw new Error('That file could not be opened.');
   location.assign(data.signedUrl);
 }
+const ALLOWED_PUBLIC_IMAGES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 setUploader(async file => {
+  const mime = (file.type || '').toLowerCase();
+  const ext = ALLOWED_PUBLIC_IMAGES[mime];
+  if (!ext) throw new Error('Only PNG, JPG, WebP, or GIF images are allowed (no SVG or HTML).');
   if (file.size > 3145728) throw new Error('Pick an image under 3 MB.');
-  const path = `${uuid()}.${file.type.split('/')[1]}`;
-  const { error } = await sb.storage.from('media').upload(path, file, { contentType: file.type });
+  if (!file.size) throw new Error('That image file is empty.');
+  const path = `${uuid()}.${ext}`;
+  const { error } = await sb.storage.from('media').upload(path, file, { contentType: mime });
   if (error) throw new Error('The image did not upload. ' + error.message);
   return sb.storage.from('media').getPublicUrl(path).data.publicUrl;
 });

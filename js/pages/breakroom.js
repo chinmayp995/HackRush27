@@ -1,5 +1,5 @@
 // Something to do while the model trains. All drawings here are original; admins can add more pictures from the admin page.
-import { html, raw, $, $$, on, store, toast, link } from '../lib.js';
+import { html, raw, $, $$, on, store, toast, link, url } from '../lib.js';
 import { list } from '../api.js';
 
 const BINGO = ['"It works on my machine"', 'Fourth chai', 'Blamed the wifi', 'Asked a mentor, fixed it while explaining', 'Committed directly to main', 'Slept under a table', 'Renamed the project', 'Deleted node_modules',
@@ -21,7 +21,7 @@ export default async function () {
     <div class="doodles"><figure><pre>${COMMITS.map(([t, m]) => html`<span>${t}</span>  ${m}\n`)}</pre><figcaption>Every commit history, eventually</figcaption></figure>
     <figure><div class="pie">${raw(`<svg viewBox="0 0 200 200" role="img" aria-label="Pie chart of how 36 hours are really spent">${pie()}</svg>`)}<ul>${PIE.map(([t, v, c]) => html`<li><i style="background:${c}"></i>${t}, ${v}%</li>`)}</ul></div><figcaption>Where the 36 hours went</figcaption></figure>
     <figure>${raw(`<svg class="scope" viewBox="0 0 440 200" role="img" aria-label="Hour 1: a diagram with eight connected boxes. Hour 35: a single button."><g fill="none" stroke="#464646" stroke-width="1.600"><path d="M81 48h26M169 48h10M50 61v29M138 61v29M138 116v22M81 103h26M50 116v35h57M169 151l20-90"/></g><g class="b">${box(19, 35, 'App')}${box(107, 35, 'Gateway')}${box(19, 90, 'Queue')}${box(107, 90, 'AI')}${box(107, 138, 'Data lake')}<rect x="179" y="35" width="36" height="26" rx="2"/><text x="197" y="52">3D</text></g><path d="M228 20v160" stroke="#c9cdd0" stroke-dasharray="4 5"/><g class="b"><rect x="288" y="88" width="98" height="32" rx="2" style="fill:#ef8526"/><text x="337" y="109">Click me</text></g><text x="19" y="188">Hour 1</text><text x="244" y="188">Hour 35</text></svg>`)}<figcaption>Scope</figcaption></figure>
-    ${memes.map(m => html`<figure><img src="${m.image_url}" alt="${m.caption || 'Meme'}" loading="lazy"><figcaption>${m.caption}${m.credit && html` <small>${m.credit}</small>`}</figcaption></figure>`)}</div></div>`,
+    ${memes.map(m => html`<figure><img src="${url(m.image_url)}" alt="${m.caption || 'Meme'}" loading="lazy"><figcaption>${m.caption}${m.credit && html` <small>${m.credit}</small>`}</figcaption></figure>`)}</div></div>`,
     start(root) {
       const LINES = [...[0, 1, 2, 3].flatMap(i => [[0, 1, 2, 3].map(j => i * 4 + j), [0, 1, 2, 3].map(j => j * 4 + i)]), [0, 5, 10, 15], [3, 6, 9, 12]];
       const won = () => LINES.filter(l => l.every(i => got.has(i))).length, say = () => { const n = won(); $('.score', root).textContent = n ? `${n} ${n === 1 ? 'line' : 'lines'}. ${got.size === 16 ? 'Full card. Please go to bed.' : 'You are having the full experience.'}` : `${got.size} of 16. Be honest.`; };
